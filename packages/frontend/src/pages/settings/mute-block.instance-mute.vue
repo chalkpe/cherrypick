@@ -50,7 +50,8 @@ async function save() {
 			changed.value = false;
 		}
 	} catch {
-		// 오류 대화상자는 apiWithDialog에서 이미 띄운다.
+		// 요청 실패는 apiWithDialog가 대화상자로 알리므로, 입력칸을 그대로 두기만 한다.
+		// 응답을 받은 뒤에 난 예외는 안내 없이 여기서 끝난다.
 	} finally {
 		saving.value = false;
 	}

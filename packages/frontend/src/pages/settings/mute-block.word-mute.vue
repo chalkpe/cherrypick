@@ -25,6 +25,7 @@ import { i18n } from '@/i18n.js';
 const props = defineProps<{
 	muted: (string[] | string)[];
 	// 저장에 성공하면 서버가 응답한 목록을 돌려주고, 실패하면 거부한다.
+	// 이 컴포넌트는 오류를 안내하지 않으므로, 실패를 사용자에게 알리는 것은 이 함수의 책임이다.
 	save: (value: (string[] | string)[]) => Promise<(string[] | string)[]>;
 }>();
 
@@ -97,7 +98,7 @@ async function onSaveClick() {
 			changed.value = false;
 		}
 	} catch {
-		// 오류 대화상자는 저장 함수에서 이미 띄운다.
+		// 실패 안내는 save가 맡으므로, 여기서는 입력칸을 그대로 두기만 한다.
 	} finally {
 		saving.value = false;
 	}

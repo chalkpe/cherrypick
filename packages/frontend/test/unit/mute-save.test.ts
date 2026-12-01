@@ -78,7 +78,8 @@ beforeEach(async () => {
 });
 
 async function flush() {
-	for (let i = 0; i < 10; i++) await Promise.resolve();
+	// 대기 중인 microtask가 몇 단계든 모두 끝난 뒤에 넘어간다.
+	await new Promise(resolve => window.setTimeout(resolve));
 	await nextTick();
 }
 
