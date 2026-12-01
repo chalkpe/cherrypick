@@ -485,6 +485,18 @@ describe('체크리스트', () => {
 		expect(lastSavedItems(view)).toEqual(['두유:false', '식빵:true']);
 	});
 
+	test('저장한 뒤 이어서 친 내용도 저장한다', async () => {
+		const view = renderChecklist(twoItems());
+		const field = await typeFirstItem(view, '두유 ');
+		window.dispatchEvent(new Event('pagehide'));
+		await nextTick();
+
+		await fireEvent.update(field, '두유 한 팩');
+		window.dispatchEvent(new Event('pagehide'));
+
+		expect(lastSavedItems(view)).toEqual(['두유 한 팩:false', '빵:false']);
+	});
+
 	test('저장한 뒤 다른 곳에서 그 항목이 바뀌면 바뀐 내용을 보여 준다', async () => {
 		const view = renderChecklist(twoItems());
 		const field = await typeFirstItem(view, '두유 ');
