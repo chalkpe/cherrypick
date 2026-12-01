@@ -234,6 +234,11 @@ defineExpose({
 
 .item {
 	border-bottom: solid 0.5px var(--MI_THEME-divider);
+
+	// 非表示ノートだけの項目には線を引かない (日付区切りは自身の線を持つ)
+	&:has(> [data-hidden-note]) {
+		border-bottom: none;
+	}
 }
 
 .date {
