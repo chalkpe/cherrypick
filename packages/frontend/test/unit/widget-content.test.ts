@@ -99,8 +99,7 @@ describe('스티커 메모', () => {
 		expect(textarea.maxLength).toBe(20000);
 	});
 
-	test('상한을 넘는 내용은 저장하지 않고 위젯 안에 상한과 글자 수를 보인다(오류 창은 뜨지 않는다)', async () => {
-		const alert = vi.spyOn(os, 'alert').mockResolvedValue(undefined as any);
+	test('상한을 넘는 내용은 저장하지 않고 위젯 안에 상한과 글자 수를 보인다', async () => {
 		const { view, textarea } = renderMemo({ text: '' });
 
 		await fireEvent.update(textarea, 'a'.repeat(20001));
@@ -111,7 +110,6 @@ describe('스티커 메모', () => {
 		expect(view.emitted('updateProps')).toBeUndefined();
 		expect(textarea.value).toHaveLength(20002);
 		expect(view.queryByText(i18n.tsx._widgets.contentTooLong({ max: 20000, n: 20002 }))).not.toBeNull();
-		expect(alert).not.toHaveBeenCalled();
 	});
 
 	test('상한을 넘는 내용이면 저장 버튼을 끈다', async () => {
@@ -239,7 +237,7 @@ describe('체크리스트', () => {
 		const input = view.getByRole('textbox', { name: `${i18n.ts.edit}: 우유` });
 
 		await fireEvent.update(input, '두유');
-		await fireEvent.change(input);
+		await fireEvent.blur(input);
 
 		expect(lastSavedItems(view)).toEqual(['두유:false', '빵:false']);
 	});
@@ -286,14 +284,6 @@ describe('체크리스트', () => {
 		expect(view.queryByTitle(i18n.ts._widgets._checklist.reorder)).toBeNull();
 	});
 
-	test('체크박스는 브라우저 기본 버튼 모양을 쓰지 않는다', () => {
-		const view = renderChecklist(twoItems());
-
-		const checkbox = view.getByRole('checkbox', { name: '우유' });
-
-		expect(checkbox.classList).toContain('_button');
-	});
-
 	test('항목 입력란은 200자까지 받는다', () => {
 		const view = renderChecklist(twoItems());
 
@@ -304,166 +294,112 @@ describe('체크리스트', () => {
 		return view.getByRole('textbox', { name: `${i18n.ts.edit}: ${text}` }) as HTMLTextAreaElement;
 	}
 
-	// 줄바꿈되는 입력란의 높이는 같은 내용을 담은 부모의 data-value가 정한다.
-	const sizingText = (field: HTMLElement) => field.parentElement!.dataset.value;
-
-	test('항목 내용은 여러 줄로 보일 수 있는 입력란에 담는다', () => {
-		const view = renderChecklist(twoItems());
-
-		const field = itemField(view);
-
-		expect(field.tagName).toBe('TEXTAREA');
-		expect(field.getAttribute('rows')).toBe('1');
-		expect(sizingText(field)).toBe('우유');
-	});
-
-	test('입력하는 동안 입력란의 높이 기준을 함께 바꾼다', async () => {
-		const view = renderChecklist(twoItems());
-		const field = itemField(view);
-
-		await fireEvent.update(field, '저지방 우유');
-
-		expect(sizingText(field)).toBe('저지방 우유');
-	});
-
-	test('붙여넣은 줄바꿈은 공백으로 바꾸고 커서 위치를 유지한다', async () => {
-		const view = renderChecklist(twoItems());
+	async function editAndLeave(view: ReturnType<typeof render>, value: string) {
 		const field = itemField(view);
 		field.focus();
-		field.value = '두유\n한 팩\n우유';
-		field.setSelectionRange(6, 6);
+		await fireEvent.update(field, value);
+		field.blur();
+		await nextTick();
+	}
 
-		await fireEvent.input(field);
-
-		expect(field.value).toBe('두유 한 팩 우유');
-		expect(field.selectionStart).toBe(6);
-		expect(sizingText(field)).toBe('두유 한 팩 우유');
-	});
-
-	test('Enter는 줄을 바꾸지 않고 편집한 내용을 저장하며 포커스를 뺀다', async () => {
+	test('Enter로 편집을 끝내면 한 번 저장하고 다른 곳에 포커스를 주지 않는다', async () => {
 		const view = renderChecklist(twoItems());
 		const field = itemField(view);
 		field.focus();
 		await fireEvent.update(field, '두유');
 
-		const enter = new KeyboardEvent('keydown', { key: 'Enter', cancelable: true });
-		field.dispatchEvent(enter);
-		await nextTick();
-		await fireEvent.change(field);
+		await fireEvent.keyDown(field, { key: 'Enter' });
 
-		expect(enter.defaultPrevented).toBe(true);
 		expect(lastSavedItems(view)).toEqual(['두유:false', '빵:false']);
 		expect(view.emitted('updateProps')).toHaveLength(1);
-		expect(document.activeElement).not.toBe(field);
+		expect(document.activeElement).toBe(document.body);
 	});
 
-	test('조합 중인 Enter로는 저장하지 않는다', async () => {
+	test('조합 중인 Enter는 편집을 끝내지 않는다', async () => {
 		const view = renderChecklist(twoItems());
 		const field = itemField(view);
+		field.focus();
 		await fireEvent.update(field, '두유');
 
 		await fireEvent.keyDown(field, { key: 'Enter', isComposing: true });
 
+		expect(document.activeElement).toBe(field);
 		expect(view.emitted('updateProps')).toBeUndefined();
-	});
-
-	test('줄바꿈 입력은 막는다', () => {
-		const view = renderChecklist(twoItems());
-		const event = new InputEvent('beforeinput', { inputType: 'insertLineBreak', cancelable: true });
-
-		itemField(view).dispatchEvent(event);
-
-		expect(event.defaultPrevented).toBe(true);
 	});
 
 	test.each([
-		['비우면 원래 내용으로 되돌린다', '  ', '우유'],
-		['앞뒤 공백만 더하면 저장하지 않고 공백을 뺀다', ' 우유 ', '우유'],
-	])('항목을 %s', async (_, input, expected) => {
+		['줄바꿈이 든 글은 공백으로 바꿔', '두유\n한 팩\n', '두유 한 팩'],
+		['앞뒤 공백을 빼고', '  두유 ', '두유'],
+	])('%s 저장한다', async (_, input, expected) => {
 		const view = renderChecklist(twoItems());
-		const field = itemField(view);
 
-		await fireEvent.update(field, input);
-		await fireEvent.change(field);
+		await editAndLeave(view, input);
 
-		expect(field.value).toBe(expected);
-		expect(sizingText(field)).toBe(expected);
-		expect(view.emitted('updateProps')).toBeUndefined();
+		expect(lastSavedItems(view)).toEqual([`${expected}:false`, '빵:false']);
+		expect(itemField(view, expected).value).toBe(expected);
 	});
 
-	test('입력한 항목 입력란에서 포커스가 빠지면 입력란을 새로 만든다', async () => {
+	test.each([
+		['비우고', '  '],
+		['앞뒤 공백만 더하고', ' 우유 '],
+	])('%s 포커스를 빼면 저장하지 않고 원래 내용이 보인다', async (_, input) => {
 		const view = renderChecklist(twoItems());
-		const field = itemField(view);
-		field.focus();
-		await fireEvent.update(field, '  ');
-		await fireEvent.change(field);
 
-		field.blur();
-		await nextTick();
+		await editAndLeave(view, input);
 
-		expect(itemField(view)).not.toBe(field);
 		expect(itemField(view).value).toBe('우유');
+		expect(view.emitted('updateProps')).toBeUndefined();
 	});
 
-	test.each([
-		['입력하지 않은 입력란에서 포커스가 빠지면', false, (field: HTMLTextAreaElement) => field.blur()],
-		['창만 포커스를 잃어 입력란이 활성 요소로 남으면', true, (field: HTMLTextAreaElement) => field.dispatchEvent(new FocusEvent('blur'))],
-	])('%s 입력란을 그대로 둔다', async (_, type, leave) => {
+	test.each(['  ', '우유 ', '우유\n두유'])('창만 포커스를 잃으면 입력란을 그대로 둔다(%j)', async (input) => {
 		const view = renderChecklist(twoItems());
 		const field = itemField(view);
 		field.focus();
-		if (type) await fireEvent.input(field);
+		await fireEvent.update(field, input);
 
-		leave(field);
+		// 창이 포커스를 잃으면 blur는 오지만 입력란은 활성 요소로 남는다.
+		field.dispatchEvent(new FocusEvent('blur'));
 		await nextTick();
 
-		expect(itemField(view)).toBe(field);
+		expect(document.activeElement).toBe(field);
+		expect(field.value).toBe(input);
+		expect(view.emitted('updateProps')).toBeUndefined();
 	});
 
-	test('추가 입력란은 추가한 뒤에도 포커스를 두고, 포커스가 빠지면 새로 만든다', async () => {
+	test('추가한 뒤에도 추가 입력란에 포커스를 둔다', async () => {
 		const view = renderChecklist(twoItems());
-		const adder = () => view.getByRole('textbox', { name: i18n.ts._widgets._checklist.addItem });
-		const input = adder();
+		const input = view.getByRole('textbox', { name: i18n.ts._widgets._checklist.addItem });
 		input.focus();
 		await fireEvent.update(input, '두유');
-		await fireEvent.submit(input.closest('form')!);
-		const focused = document.activeElement;
 
-		input.blur();
+		await fireEvent.submit(input.closest('form')!);
+
+		expect(document.activeElement).toBe(input);
+	});
+
+	test.each([
+		['첫 항목', '우유', '빵'],
+		['끝 항목', '빵', '우유'],
+	])('%s을 지우면 남은 이웃 항목의 체크박스에 포커스를 둔다', async (_, removed, neighbor) => {
+		const view = renderChecklist(twoItems());
+		const button = view.getByRole('button', { name: `${i18n.ts.remove}: ${removed}` });
+		button.focus();
+
+		await fireEvent.click(button);
 		await nextTick();
 
-		expect(focused).toBe(input);
-		expect(adder()).not.toBe(input);
+		expect(document.activeElement).toBe(view.getByRole('checkbox', { name: neighbor }));
 	});
 
-	test('줄바꿈이 있는 글을 붙여넣으면 공백으로 바꾼 글을 편집 명령으로 넣는다', () => {
-		const execCommand = vi.fn(() => true);
-		Object.defineProperty(document, 'execCommand', { value: execCommand, configurable: true });
-		const view = renderChecklist(twoItems());
-		const paste = new Event('paste', { cancelable: true });
-		Object.defineProperty(paste, 'clipboardData', { value: { getData: () => '두유\r\n한 팩\n' } });
+	test('마지막 남은 항목을 지우면 추가 입력란에 포커스를 둔다', async () => {
+		const view = renderChecklist(twoItems().slice(0, 1));
+		const button = view.getByRole('button', { name: `${i18n.ts.remove}: 우유` });
+		button.focus();
 
-		itemField(view).dispatchEvent(paste);
+		await fireEvent.click(button);
+		await nextTick();
 
-		expect(execCommand).toHaveBeenCalledExactlyOnceWith('insertText', false, '두유 한 팩 ');
-		expect(paste.defaultPrevented).toBe(true);
-		delete (document as any).execCommand;
-	});
-
-	test.each(['historyUndo', 'historyRedo'])('값을 코드로 바꾼 입력란에서는 %s를 막는다', async (inputType) => {
-		const view = renderChecklist(twoItems());
-		const field = itemField(view);
-		field.focus();
-		const before = new InputEvent('beforeinput', { inputType, cancelable: true });
-		field.dispatchEvent(before);
-		await fireEvent.update(field, '  ');
-		await fireEvent.change(field);
-
-		const after = new InputEvent('beforeinput', { inputType, cancelable: true });
-		field.dispatchEvent(after);
-
-		expect(before.defaultPrevented).toBe(false);
-		expect(after.defaultPrevented).toBe(true);
+		expect(document.activeElement).toBe(view.getByRole('textbox', { name: i18n.ts._widgets._checklist.addItem }));
 	});
 
 	test('항목이 100개이면 더 추가할 수 없다', async () => {

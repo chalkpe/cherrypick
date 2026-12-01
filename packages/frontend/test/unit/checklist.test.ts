@@ -4,7 +4,7 @@
  */
 
 import { expect, test } from 'vitest';
-import { addItem, removeItem, setItemDone, setItemText } from '@/utility/checklist.js';
+import { addItem, moveItem, removeItem, setItemDone, setItemText } from '@/utility/checklist.js';
 
 const items = [
 	{ id: 'a', text: '우유', done: false },
@@ -46,4 +46,14 @@ test('삭제는 지정한 항목만 지운다', () => {
 	const next = removeItem(items, 'a');
 
 	expect(next).toEqual([items[1]]);
+});
+
+test.each([
+	['첫 항목을 위로', 'a', -1],
+	['끝 항목을 아래로', 'b', 1],
+	['없는 ID를', 'x', 1],
+])('%s 옮기면 순서가 그대로다', (_, id, delta) => {
+	const next = moveItem(items, id, delta);
+
+	expect(next).toEqual(items);
 });
