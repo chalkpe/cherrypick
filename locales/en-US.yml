@@ -3237,7 +3237,7 @@ _widgets:
   dice: "Dice"
   weather: "Weather"
   raffle: "Random draw"
-  contentNotSaved: "Could not save. Shorten the content or check your browser storage."
+  contentTooLong: "Only up to {max} characters can be saved. It is currently {n}."
   _raffle:
     candidates: "Candidates"
     placeholder: "Enter one per line"
@@ -3247,6 +3247,9 @@ _widgets:
   _checklist:
     addItem: "Add item"
     reorder: "Drag to reorder"
+    reorderItem: "Reorder"
+    moveUp: "Move up"
+    moveDown: "Move down"
     maxItems: "You can add up to {n} items"
 _widgetOptions:
   showHeader: "Show header"

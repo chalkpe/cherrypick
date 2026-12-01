@@ -99,35 +99,37 @@ describe('스티커 메모', () => {
 		expect(textarea.maxLength).toBe(20000);
 	});
 
-	test('상한을 넘는 내용은 저장하지 않고 입력을 유지한 채 알린다', async () => {
+	test('상한을 넘는 내용은 저장하지 않고 입력을 유지한 채 한 번만 알린다', async () => {
 		const alert = vi.spyOn(os, 'alert').mockResolvedValue(undefined as any);
 		const { view, textarea } = renderMemo({ text: '' });
 
 		await fireEvent.update(textarea, 'a'.repeat(20001));
 		await vi.advanceTimersByTimeAsync(1000);
+		await fireEvent.update(textarea, 'a'.repeat(20002));
+		await vi.advanceTimersByTimeAsync(1000);
 
 		expect(view.emitted('updateProps')).toBeUndefined();
-		expect(textarea.value).toHaveLength(20001);
+		expect(textarea.value).toHaveLength(20002);
+		expect(view.queryByText(i18n.tsx._widgets.contentTooLong({ max: 20000, n: 20002 }))).not.toBeNull();
 		expect(alert).toHaveBeenCalledOnce();
 	});
 
-	test('저장 공간이 없으면 저장하지 않고 저장 버튼과 경고를 남기며 한 번만 알린다', async () => {
-		const alert = vi.spyOn(os, 'alert').mockResolvedValue(undefined as any);
-		vi.spyOn(window.localStorage, 'setItem').mockImplementation(() => {
-			throw new DOMException('full', 'QuotaExceededError');
-		});
-		const { view, textarea } = renderMemo({ text: '' });
+	test('기존 메모가 상한을 넘으면 처음부터 상한과 글자 수를 알린다', () => {
+		store.r.memo.value = 'a'.repeat(25000);
+
+		const { view } = renderMemo({});
+
+		expect(view.queryByText(i18n.tsx._widgets.contentTooLong({ max: 20000, n: 25000 }))).not.toBeNull();
+	});
+
+	test('저장 전에 localStorage에 시험 삼아 쓰지 않는다', async () => {
+		const setItem = vi.spyOn(window.localStorage, 'setItem');
+		const { textarea } = renderMemo({ text: '' });
 
 		await fireEvent.update(textarea, '우유');
 		await vi.advanceTimersByTimeAsync(1000);
-		await fireEvent.update(textarea, '우유 두 개');
-		await vi.advanceTimersByTimeAsync(1000);
 
-		expect(view.emitted('updateProps')).toBeUndefined();
-		expect(textarea.value).toBe('우유 두 개');
-		expect(view.getByRole('button', { name: i18n.ts.save })).toHaveProperty('disabled', false);
-		expect(view.queryByText(i18n.ts._widgets.contentNotSaved)).not.toBeNull();
-		expect(alert).toHaveBeenCalledOnce();
+		expect(setItem).not.toHaveBeenCalled();
 	});
 
 	test('위젯 데이터가 다시 전달되어도 저장 전 입력과 기본 설정을 유지한다', async () => {
@@ -251,15 +253,44 @@ describe('체크리스트', () => {
 	test('순서 손잡이에서 키보드로 연 메뉴로 항목을 옮긴다', async () => {
 		const popupMenu = vi.spyOn(os, 'popupMenu').mockResolvedValue(undefined);
 		const view = renderChecklist(twoItems());
-		const handle = view.getByRole('button', { name: `${i18n.ts._widgets._checklist.reorder}: 우유` });
+		const handle = view.getByRole('button', { name: `${i18n.ts._widgets._checklist.reorderItem}: 우유` });
 
 		await fireEvent.keyDown(handle, { key: 'Enter' });
 		const items = popupMenu.mock.calls[0][0] as any[];
-		items.find(x => x.text === i18n.ts._noteCleanup.down).action();
+		items.find(x => x.text === i18n.ts._widgets._checklist.moveDown).action();
 		await nextTick();
 
-		expect(handle.tabIndex).toBe(0);
+		expect(popupMenu.mock.calls[0][1]).toBe(handle);
+		expect(document.activeElement).toBe(handle);
 		expect(lastSavedItems(view)).toEqual(['빵:false', '우유:false']);
+	});
+
+	test('순서 손잡이의 이름에는 끌기를 넣지 않고 마우스 설명에만 넣는다', () => {
+		const view = renderChecklist(twoItems());
+
+		const handle = view.getByRole('button', { name: `${i18n.ts._widgets._checklist.reorderItem}: 우유` });
+
+		expect(handle.title).toBe(i18n.ts._widgets._checklist.reorder);
+		expect(i18n.ts._widgets._checklist.reorderItem).not.toBe(i18n.ts._widgets._checklist.reorder);
+	});
+
+	test('항목이 1개이면 순서 손잡이를 쓸 수 없다', async () => {
+		const popupMenu = vi.spyOn(os, 'popupMenu').mockResolvedValue(undefined);
+		const view = renderChecklist(twoItems().slice(0, 1));
+
+		await fireEvent.click(view.getByTestId('checklist-item').firstElementChild!);
+
+		expect(popupMenu).not.toHaveBeenCalled();
+		expect(view.queryByRole('button', { name: `${i18n.ts._widgets._checklist.reorderItem}: 우유` })).toBeNull();
+		expect(view.queryByTitle(i18n.ts._widgets._checklist.reorder)).toBeNull();
+	});
+
+	test('체크박스는 브라우저 기본 버튼 모양을 쓰지 않는다', () => {
+		const view = renderChecklist(twoItems());
+
+		const checkbox = view.getByRole('checkbox', { name: '우유' });
+
+		expect(checkbox.classList).toContain('_button');
 	});
 
 	test('항목 입력란은 200자까지 받는다', () => {

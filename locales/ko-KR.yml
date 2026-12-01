@@ -3242,7 +3242,7 @@ _widgets:
   dice: "주사위"
   weather: "날씨"
   raffle: "랜덤 추첨"
-  contentNotSaved: "저장하지 못했어요. 내용을 줄이거나 브라우저의 저장 공간을 확인해 주세요."
+  contentTooLong: "{max}자까지 저장할 수 있어요. 지금은 {n}자예요."
   _raffle:
     candidates: "후보 목록"
     placeholder: "한 줄에 하나씩 입력해 주세요"
@@ -3252,6 +3252,9 @@ _widgets:
   _checklist:
     addItem: "항목 추가"
     reorder: "끌어서 순서 바꾸기"
+    reorderItem: "순서 바꾸기"
+    moveUp: "위로 이동"
+    moveDown: "아래로 이동"
     maxItems: "항목은 {n}개까지 추가할 수 있어요"
 _widgetOptions:
   showHeader: "해더를 표시"

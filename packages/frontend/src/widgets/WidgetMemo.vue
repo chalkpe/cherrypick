@@ -10,7 +10,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 	<div :class="$style.root">
 		<textarea :value="text" :style="`height: ${widgetProps.height}px;`" :class="$style.textarea" :placeholder="i18n.ts.memo" :maxlength="WIDGET_TEXT_MAX_LENGTH" @input="onInput" @blur="save"></textarea>
-		<MkInfo v-if="failed" warn>{{ i18n.ts._widgets.contentNotSaved }}</MkInfo>
+		<MkInfo v-if="warning != null" warn>{{ warning }}</MkInfo>
 		<button :class="$style.save" :disabled="!changed" class="_buttonPrimary" @click="save">{{ i18n.ts.save }}</button>
 	</div>
 </MkContainer>
@@ -61,10 +61,10 @@ const { widgetProps, configure } = useWidgetPropsManager(name,
 );
 
 // 내용이 저장된 적 없는 위젯은 위젯별 저장 이전의 공용 메모를 보여 준다. 새로 추가한 위젯은 빈 문자열로 시작한다.
-const { value: text, changed, failed, set, save } = useWidgetContent(WIDGET_CONTENT_KEYS.memo, widgetProps, props.widget?.id, emit,
-	() => store.r.memo.value ?? '',
-	value => value.length <= WIDGET_TEXT_MAX_LENGTH,
-);
+const { value: text, changed, warning, set, save } = useWidgetContent(WIDGET_CONTENT_KEYS.memo, widgetProps, props.widget?.id, emit, {
+	fallback: () => store.r.memo.value ?? '',
+	validate: value => value.length <= WIDGET_TEXT_MAX_LENGTH ? null : i18n.tsx._widgets.contentTooLong({ max: WIDGET_TEXT_MAX_LENGTH, n: value.length }),
+});
 
 function onInput(ev: Event) {
 	set((ev.target as HTMLTextAreaElement).value);

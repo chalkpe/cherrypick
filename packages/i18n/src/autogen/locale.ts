@@ -12653,9 +12653,9 @@ export interface Locale extends ILocale {
          */
         "raffle": string;
         /**
-         * 保存できませんでした。内容を短くするか、ブラウザの保存容量を確認してください。
+         * 保存できるのは{max}文字までです。現在{n}文字です。
          */
-        "contentNotSaved": string;
+        "contentTooLong": ParameterizedString<"max" | "n">;
         "_raffle": {
             /**
              * 候補リスト
@@ -12687,6 +12687,18 @@ export interface Locale extends ILocale {
              * ドラッグして並べ替え
              */
             "reorder": string;
+            /**
+             * 並べ替え
+             */
+            "reorderItem": string;
+            /**
+             * 上へ移動
+             */
+            "moveUp": string;
+            /**
+             * 下へ移動
+             */
+            "moveDown": string;
             /**
              * 項目は{n}個まで追加できます
              */

@@ -21,22 +21,25 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<template #default="{ item, dragStart }">
 				<div :class="[$style.item, { [$style.done]: item.done }]" data-testid="checklist-item">
 					<span
-						:ref="el => setHandle(item.id, el)"
+						v-if="items.length > 1"
 						:class="$style.handle"
 						role="button"
 						tabindex="0"
 						aria-haspopup="menu"
-						:aria-label="`${i18n.ts._widgets._checklist.reorder}: ${item.text}`"
+						:aria-label="`${i18n.ts._widgets._checklist.reorderItem}: ${item.text}`"
 						draggable="true"
 						:title="i18n.ts._widgets._checklist.reorder"
 						@dragstart.stop="dragStart"
 						@contextmenu.stop.prevent
-						@click="openReorderMenu(item)"
-						@keydown.enter.prevent="openReorderMenu(item)"
-						@keydown.space.prevent="openReorderMenu(item)"
+						@click="openReorderMenu(item, $event)"
+						@keydown.enter.prevent="openReorderMenu(item, $event)"
+						@keydown.space.prevent="openReorderMenu(item, $event)"
 					><i class="ti ti-grip-vertical"></i></span>
+					<!-- 항목이 하나면 옮길 곳이 없으므로 자리만 남긴다 -->
+					<span v-else :class="[$style.handle, $style.handleDisabled]" aria-hidden="true"><i class="ti ti-grip-vertical"></i></span>
 					<button
 						role="checkbox"
+						class="_button"
 						:class="$style.check"
 						:aria-checked="item.done"
 						:aria-label="item.text"
@@ -51,15 +54,14 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<input v-model="newText" :class="$style.text" type="text" :placeholder="i18n.ts._widgets._checklist.addItem" :maxlength="CHECKLIST_ITEM_MAX_LENGTH" :aria-label="i18n.ts._widgets._checklist.addItem">
 			<MkButton small primary type="submit" :disabled="newText.trim() === '' || full" :aria-label="i18n.ts.add"><i class="ti ti-plus"></i></MkButton>
 		</form>
-		<MkInfo v-if="full">{{ i18n.tsx._widgets._checklist.maxItems({ n: CHECKLIST_MAX_ITEMS }) }}</MkInfo>
-		<MkInfo v-if="failed" warn>{{ i18n.ts._widgets.contentNotSaved }}</MkInfo>
+		<MkInfo v-if="full && warning == null">{{ i18n.tsx._widgets._checklist.maxItems({ n: CHECKLIST_MAX_ITEMS }) }}</MkInfo>
+		<MkInfo v-if="warning != null" warn>{{ warning }}</MkInfo>
 	</div>
 </MkContainer>
 </template>
 
 <script lang="ts" setup>
 import { computed, nextTick, ref } from 'vue';
-import type { ComponentPublicInstance } from 'vue';
 import { useWidgetPropsManager } from './widget.js';
 import { useWidgetContent } from './use-widget-content.js';
 import type { WidgetComponentEmits, WidgetComponentExpose, WidgetComponentProps } from './widget.js';
@@ -103,13 +105,16 @@ const { widgetProps, configure } = useWidgetPropsManager(name,
 	{ contentKeys: [WIDGET_CONTENT_KEYS.checklist] },
 );
 
-const { value: items, failed, set } = useWidgetContent(WIDGET_CONTENT_KEYS.checklist, widgetProps, props.widget?.id, emit,
-	() => [],
-	value => value.length <= CHECKLIST_MAX_ITEMS && value.every(item => item.text.length <= CHECKLIST_ITEM_MAX_LENGTH),
-);
+const { value: items, warning, set } = useWidgetContent(WIDGET_CONTENT_KEYS.checklist, widgetProps, props.widget?.id, emit, {
+	fallback: () => [],
+	validate: value => {
+		if (value.length > CHECKLIST_MAX_ITEMS) return i18n.tsx._widgets._checklist.maxItems({ n: CHECKLIST_MAX_ITEMS });
+		const long = value.find(item => item.text.length > CHECKLIST_ITEM_MAX_LENGTH);
+		return long == null ? null : i18n.tsx._widgets.contentTooLong({ max: CHECKLIST_ITEM_MAX_LENGTH, n: long.text.length });
+	},
+});
 const newText = ref('');
 const full = computed(() => items.value.length >= CHECKLIST_MAX_ITEMS);
-const handles = new Map<string, HTMLElement>();
 
 function update(newItems: ChecklistItem[]) {
 	set(newItems, 0);
@@ -131,28 +136,26 @@ function onEdit(item: ChecklistItem, ev: Event) {
 	update(setItemText(items.value, item.id, input.value));
 }
 
-function setHandle(id: string, el: Element | ComponentPublicInstance | null) {
-	if (el instanceof HTMLElement) handles.set(id, el);
-}
-
-function move(id: string, delta: number) {
+function move(id: string, delta: number, handle: HTMLElement) {
 	update(moveItem(items.value, id, delta));
 	// 옮긴 항목에 포커스를 두어 이어서 옮길 수 있게 한다.
-	nextTick(() => handles.get(id)?.focus());
+	nextTick(() => handle.focus());
 }
 
 // 끌 수 없는 환경(키보드, 스크린 리더)에서 순서를 바꾸는 메뉴
-function openReorderMenu(item: ChecklistItem) {
+function openReorderMenu(item: ChecklistItem, ev: Event) {
+	// 이벤트 처리가 끝나면 currentTarget이 비므로 먼저 담아 둔다.
+	const handle = ev.currentTarget as HTMLElement;
 	const index = items.value.findIndex(x => x.id === item.id);
 	os.popupMenu([...(index > 0 ? [{
 		icon: 'ti ti-arrow-up',
-		text: i18n.ts._noteCleanup.up,
-		action: () => move(item.id, -1),
+		text: i18n.ts._widgets._checklist.moveUp,
+		action: () => move(item.id, -1, handle),
 	}] : []), ...(index < items.value.length - 1 ? [{
 		icon: 'ti ti-arrow-down',
-		text: i18n.ts._noteCleanup.down,
-		action: () => move(item.id, 1),
-	}] : [])], handles.get(item.id));
+		text: i18n.ts._widgets._checklist.moveDown,
+		action: () => move(item.id, 1, handle),
+	}] : [])], handle);
 }
 
 defineExpose<WidgetComponentExpose>({
@@ -185,6 +188,10 @@ defineExpose<WidgetComponentExpose>({
 	user-select: none;
 	-webkit-user-select: none;
 	-webkit-touch-callout: none;
+}
+
+.handleDisabled {
+	visibility: hidden;
 }
 
 .remove {

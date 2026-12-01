@@ -3307,7 +3307,7 @@ _widgets:
   dice: "サイコロ"
   weather: "天気"
   raffle: "ランダム抽選"
-  contentNotSaved: "保存できませんでした。内容を短くするか、ブラウザの保存容量を確認してください。"
+  contentTooLong: "保存できるのは{max}文字までです。現在{n}文字です。"
   _raffle:
     candidates: "候補リスト"
     placeholder: "1行に1つずつ入力してください"
@@ -3317,6 +3317,9 @@ _widgets:
   _checklist:
     addItem: "項目を追加"
     reorder: "ドラッグして並べ替え"
+    reorderItem: "並べ替え"
+    moveUp: "上へ移動"
+    moveDown: "下へ移動"
     maxItems: "項目は{n}個まで追加できます"
 
 _widgetOptions:

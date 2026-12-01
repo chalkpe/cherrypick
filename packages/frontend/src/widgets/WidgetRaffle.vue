@@ -12,7 +12,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<MkTextarea :modelValue="text" :placeholder="i18n.ts._widgets._raffle.placeholder" :maxlength="WIDGET_TEXT_MAX_LENGTH" @update:modelValue="onInput" @focusout="save">
 			<template #label>{{ i18n.ts._widgets._raffle.candidates }}</template>
 		</MkTextarea>
-		<MkInfo v-if="failed" warn>{{ i18n.ts._widgets.contentNotSaved }}</MkInfo>
+		<MkInfo v-if="warning != null" warn>{{ warning }}</MkInfo>
 		<MkButton primary full :disabled="candidates.length === 0" data-testid="raffle-draw" @click="draw"><i class="ti ti-arrows-shuffle"></i> {{ i18n.ts._widgets._raffle.draw }}</MkButton>
 		<div aria-live="polite" aria-atomic="true">
 			<div v-if="result != null" :class="$style.result" data-testid="raffle-result">
@@ -67,10 +67,10 @@ const { widgetProps, configure } = useWidgetPropsManager(name,
 	{ contentKeys: [WIDGET_CONTENT_KEYS.raffle] },
 );
 
-const { value: text, failed, set, save } = useWidgetContent(WIDGET_CONTENT_KEYS.raffle, widgetProps, props.widget?.id, emit,
-	() => '',
-	value => value.length <= WIDGET_TEXT_MAX_LENGTH,
-);
+const { value: text, warning, set, save } = useWidgetContent(WIDGET_CONTENT_KEYS.raffle, widgetProps, props.widget?.id, emit, {
+	fallback: () => '',
+	validate: value => value.length <= WIDGET_TEXT_MAX_LENGTH ? null : i18n.tsx._widgets.contentTooLong({ max: WIDGET_TEXT_MAX_LENGTH, n: value.length }),
+});
 const candidates = computed(() => parseCandidates(text.value));
 const result = ref<string | null>(null);
 // 같은 후보가 다시 뽑혀도 결과가 바뀌도록 회차를 함께 보여 준다.
