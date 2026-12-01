@@ -251,6 +251,8 @@ function holdEditedRow(ev: PointerEvent) {
 	window.addEventListener('contextmenu', release, { capture: true, signal: pressed.signal });
 	// WebKit은 끌기를 시작해도 pointercancel과 mouseup이 오지 않는다.
 	window.addEventListener('dragend', release, { capture: true, signal: pressed.signal });
+	// Firefox는 비활성 버튼의 누름에 pointerdown과 pointerup만 보낸다. 비활성 요소는 클릭을 받지 않으므로 pointerup에 풀어도 된다.
+	if ((ev.target as Element).closest(':disabled') != null) window.addEventListener('pointerup', release, { capture: true, signal: pressed.signal });
 }
 
 // 위젯 아래에 놓인 것도 밀리므로 화면 어디를 누르든 받는다.

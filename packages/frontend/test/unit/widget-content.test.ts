@@ -566,6 +566,21 @@ describe('체크리스트', () => {
 		expect(row.style.height).toBe('');
 	});
 
+	test('편집 중에 비활성 버튼을 누르면 pointerup까지 행의 높이를 붙잡는다', async () => {
+		const view = renderChecklist(twoItems());
+		const row = editFirstItem(view);
+		const button = view.getByRole('button', { name: i18n.ts.add }) as HTMLButtonElement;
+		expect(button.disabled).toBe(true);
+
+		await fireEvent.pointerDown(button.querySelector('i') ?? button);
+		const held = row.style.height;
+		window.dispatchEvent(new Event('pointerup'));
+		vi.runAllTimers();
+
+		expect(held).not.toBe('');
+		expect(row.style.height).toBe('');
+	});
+
 	test('체크리스트 밖의 입력란을 쓰는 중에는 누름에 손대지 않는다', async () => {
 		renderChecklist(twoItems());
 		const outside = document.createElement('div');
