@@ -65,7 +65,8 @@ async function onSaveClick() {
 					os.alert({
 						type: 'error',
 						title: i18n.ts.regexpError,
-						text: i18n.tsx.regexpErrorDescription({ tab: 'word mute', line: i + 1 }) + '\n' + err.toString(),
+						// tab은 '단어 뮤트' 앞에 붙는 수식어 자리라서 비워 둔다.
+						text: i18n.tsx.regexpErrorDescription({ tab: '', line: i + 1 }) + '\n' + err.toString(),
 					});
 					// re-throw error so these invalid settings are not saved
 					throw err;

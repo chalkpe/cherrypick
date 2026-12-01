@@ -7,10 +7,12 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { cleanup, fireEvent, render } from '@testing-library/vue';
 import { defineComponent, h, nextTick, Suspense } from 'vue';
 import MuteBlock from '@/pages/settings/mute-block.vue';
+import { i18n } from '@/i18n.js';
 
 const mocks = vi.hoisted(async () => {
 	const { reactive } = await import('vue');
 	return {
+		alert: vi.fn(),
 		api: vi.fn(),
 		errorDialog: vi.fn(),
 		updateAccount: vi.fn(),
@@ -19,9 +21,9 @@ const mocks = vi.hoisted(async () => {
 });
 
 vi.mock('@/os.js', async () => {
-	const { api, errorDialog } = await mocks;
+	const { alert, api, errorDialog } = await mocks;
 	return {
-		alert: vi.fn(),
+		alert,
 		popupMenu: vi.fn(),
 		// 실제 함수처럼 요청 결과를 돌려주고, 실패하면 오류 대화상자를 띄운다.
 		apiWithDialog: (endpoint: string, data: unknown) => {
@@ -68,7 +70,8 @@ vi.mock('@/components/MkTextarea.vue', () => ({
 afterEach(cleanup);
 
 beforeEach(async () => {
-	const { api, errorDialog, updateAccount, me } = await mocks;
+	const { alert, api, errorDialog, updateAccount, me } = await mocks;
+	alert.mockReset();
 	api.mockReset();
 	errorDialog.mockReset();
 	updateAccount.mockReset().mockImplementation((data: Record<string, unknown>) => { Object.assign(me, data); });
@@ -177,5 +180,24 @@ describe.each(targets)('$name 저장', ({ index, key, before, draft, sent, saved
 		await flush();
 
 		expect(textarea.value).toBe(before);
+	});
+});
+
+describe.each(targets.filter(target => target.key !== 'mutedInstances'))('$name 정규 표현식 오류', ({ index }) => {
+	test('안내 문구에 영어 탭 이름을 섞지 않고, 저장 요청을 보내지 않는다', async () => {
+		const { alert, api } = await mocks;
+		const { textarea, button } = await mountPage(index);
+
+		await fireEvent.update(textarea, '기존\n/코인(/');
+		await fireEvent.click(button);
+		await flush();
+
+		expect(alert).toHaveBeenCalledTimes(1);
+		const { text } = alert.mock.calls[0][0] as { text: string };
+		const [description, detail] = text.split('\n');
+		expect(description).toBe(i18n.tsx.regexpErrorDescription({ tab: '', line: 2 }));
+		expect(description).not.toMatch(/word mute(?!s)/);
+		expect(detail).toMatch(/^SyntaxError: /);
+		expect(api).not.toHaveBeenCalled();
 	});
 });
