@@ -89,7 +89,8 @@ let shownProfileName = prefer.s['deck.profile'];
 
 // 다른 탭에서 저장한 위젯 내용을 받아 온다. 다음 저장보다 늦지 않게 바로 반영한다.
 watch(prefer.r['deck.profiles'], profiles => {
-	const newColumns = applyStoredWidgetContent(columns.value, profiles);
+	const stored = profiles.find(p => p.name === shownProfileName)?.columns ?? [];
+	const newColumns = applyStoredWidgetContent(columns.value, stored);
 	if (newColumns != null) columns.value = newColumns;
 }, { flush: 'sync' });
 

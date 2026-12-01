@@ -65,6 +65,15 @@ describe('위젯 내용 반영', () => {
 		expect(deck.columns.value[1].widgets![0].data).toEqual({ text: '최신' });
 	});
 
+	test('띄우지 않은 프로필의 내용은 화면에 반영하지 않는다', async () => {
+		const deck = await openDeck();
+
+		// 설정 백업을 손으로 복제하면 두 프로필의 칼럼 ID가 같을 수 있다.
+		prefer.commit('deck.profiles', [profile('A', '가'), { ...profile('A', '다른 프로필'), id: 'p-B', name: 'B' }]);
+
+		expect(deck.columns.value[1].widgets![0].data).toEqual({ text: '가' });
+	});
+
 	test('위젯 내용을 저장해도 알림 칼럼의 제외 종류는 같은 배열이다', async () => {
 		const deck = await openDeck();
 		const excludeTypes = deck.columns.value[0].excludeTypes;
