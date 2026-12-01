@@ -8,7 +8,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 	<template #icon><i class="ti ti-list-check"></i></template>
 	<template #header>{{ i18n.ts._widgets.checklist }}</template>
 
-	<div ref="root" :class="$style.root" @pointerdown="holdEditedRow">
+	<div ref="root" :class="$style.root">
 		<MkDraggable
 			v-if="items.length > 0"
 			:modelValue="items"
@@ -67,7 +67,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			</template>
 		</MkDraggable>
 		<form :class="$style.adder" @submit.prevent="add">
-			<input ref="adder" v-model="newText" :class="$style.newText" type="text" :placeholder="i18n.ts._widgets._checklist.addItem" :maxlength="CHECKLIST_ITEM_MAX_LENGTH" :aria-label="i18n.ts._widgets._checklist.addItem">
+			<input ref="adder" v-model="newText" :class="$style.newText" type="text" :placeholder="i18n.ts._widgets._checklist.addItem" :maxlength="CHECKLIST_ITEM_MAX_LENGTH" :aria-label="i18n.ts._widgets._checklist.addItem" @beforeinput="onAdderBeforeInput">
 			<MkButton small primary type="submit" :disabled="newText.trim() === '' || full" :aria-label="i18n.ts.add"><i class="ti ti-plus"></i></MkButton>
 		</form>
 		<MkInfo v-if="full && warning == null">{{ i18n.tsx._widgets._checklist.maxItems({ n: CHECKLIST_MAX_ITEMS }) }}</MkInfo>
@@ -77,7 +77,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { computed, nextTick, ref, useTemplateRef } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, useTemplateRef } from 'vue';
 import { useWidgetPropsManager } from './widget.js';
 import { useWidgetContent } from './use-widget-content.js';
 import type { WidgetComponentEmits, WidgetComponentExpose, WidgetComponentProps } from './widget.js';
@@ -144,6 +144,12 @@ function add() {
 	newText.value = '';
 }
 
+// 추가한 뒤 포커스를 둔 채 칸을 비우므로, 실행 취소·다시 실행은 치지 않은 글자를 겹쳐 넣을 수 있어 받지 않는다.
+function onAdderBeforeInput(ev: Event) {
+	const { inputType } = ev as InputEvent;
+	if (inputType === 'historyUndo' || inputType === 'historyRedo') ev.preventDefault();
+}
+
 // 브라우저의 실행 취소 기록은 입력란의 값을 코드로 바꿔도 남아, 나중의 실행 취소가 지웠던 글자를 겹쳐 넣는다.
 // 그래서 입력란의 값은 코드로 바꾸지 않는다. 포커스가 빠지면 저장하고, 입력란을 새로 만들어 저장된 내용을 보여 준다.
 const fieldKeys = ref<Record<string, number>>({});
@@ -183,9 +189,10 @@ function onItemBlur(item: ChecklistItem, ev: Event) {
 // 누르는 도중에 편집하던 항목의 높이가 바뀌면 아래의 버튼이 밀려 클릭이 빗나간다. 손을 뗄 때까지 높이를 붙잡는다.
 function holdEditedRow(ev: PointerEvent) {
 	const field = window.document.activeElement;
-	if (!(field instanceof HTMLTextAreaElement) || field === ev.target || !root.value?.contains(field)) return;
+	if (!(field instanceof HTMLTextAreaElement) || !root.value?.contains(field)) return;
 	const row = field.parentElement?.parentElement;
-	if (row == null) return;
+	// 편집하던 행 안의 버튼은 첫 줄에 있어 밀리지 않는다. Firefox는 누른 요소를 품은 행의 모양이 바뀌면 끌기를 시작하지 않는다.
+	if (row == null || row.contains(ev.target as Node)) return;
 	row.style.height = `${row.offsetHeight}px`;
 	row.style.overflow = 'hidden';
 	const pressed = new AbortController();
@@ -200,7 +207,15 @@ function holdEditedRow(ev: PointerEvent) {
 	// 터치에서는 pointerup 뒤에 mousedown이 오므로 mouseup을 기다린다. 끌기나 스크롤이 시작되면 pointercancel이 온다.
 	window.addEventListener('mouseup', release, { capture: true, signal: pressed.signal });
 	window.addEventListener('pointercancel', release, { capture: true, signal: pressed.signal });
+	// 오른쪽 버튼이나 길게 누르기로 메뉴가 열리면 mouseup이 오지 않을 수 있다.
+	window.addEventListener('contextmenu', release, { capture: true, signal: pressed.signal });
+	// WebKit은 끌기를 시작해도 pointercancel과 mouseup이 오지 않는다.
+	window.addEventListener('dragend', release, { capture: true, signal: pressed.signal });
 }
+
+// 위젯 아래에 놓인 것도 밀리므로 화면 어디를 누르든 받는다.
+onMounted(() => window.addEventListener('pointerdown', holdEditedRow, true));
+onBeforeUnmount(() => window.removeEventListener('pointerdown', holdEditedRow, true));
 
 // 지운 뒤 포커스가 문서로 빠지지 않게 이웃 항목으로 옮긴다. 화면 키보드가 올라오지 않도록 입력란보다 체크박스를 먼저 고른다.
 function remove(id: string) {

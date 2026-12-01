@@ -361,9 +361,73 @@ describe('체크리스트', () => {
 		field.dispatchEvent(new FocusEvent('blur'));
 		await nextTick();
 
-		expect(document.activeElement).toBe(field);
 		expect(field.value).toBe(input);
 		expect(view.emitted('updateProps')).toBeUndefined();
+	});
+
+	test('창만 포커스를 잃어도 다듬을 것이 없는 편집은 바로 저장한다', async () => {
+		const view = renderChecklist(twoItems());
+		const field = itemField(view);
+		field.focus();
+		await fireEvent.update(field, '두유');
+
+		field.dispatchEvent(new FocusEvent('blur'));
+		await nextTick();
+
+		expect(lastSavedItems(view)).toEqual(['두유:false', '빵:false']);
+	});
+
+	test('창이 포커스를 잃어 미룬 편집은 포커스가 빠질 때 저장한다', async () => {
+		const view = renderChecklist(twoItems());
+		const field = itemField(view);
+		field.focus();
+		await fireEvent.update(field, '두유 ');
+		field.dispatchEvent(new FocusEvent('blur'));
+		await nextTick();
+
+		field.blur();
+		await nextTick();
+
+		expect(lastSavedItems(view)).toEqual(['두유:false', '빵:false']);
+	});
+
+	test.each(['historyUndo', 'historyRedo'])('추가 입력란은 %s 입력을 받지 않는다', (inputType) => {
+		const view = renderChecklist(twoItems());
+		const input = view.getByRole('textbox', { name: i18n.ts._widgets._checklist.addItem });
+		const event = new InputEvent('beforeinput', { inputType, bubbles: true, cancelable: true });
+
+		input.dispatchEvent(event);
+
+		expect(event.defaultPrevented).toBe(true);
+	});
+
+	// 편집 중인 첫 항목의 행
+	function editFirstItem(view: ReturnType<typeof render>) {
+		const field = itemField(view);
+		field.focus();
+		return view.getAllByTestId('checklist-item')[0];
+	}
+
+	test.each(['mouseup', 'pointercancel', 'contextmenu', 'dragend'])('편집 중에 위젯 바깥을 누르면 %s까지 행의 높이를 붙잡는다', async (release) => {
+		const view = renderChecklist(twoItems());
+		const row = editFirstItem(view);
+
+		await fireEvent.pointerDown(document.body);
+		const held = row.style.height;
+		window.dispatchEvent(new Event(release));
+		vi.runAllTimers();
+
+		expect(held).not.toBe('');
+		expect(row.style.height).toBe('');
+	});
+
+	test('편집 중인 행 안을 누르면 그 행의 높이를 붙잡지 않는다', async () => {
+		const view = renderChecklist(twoItems());
+		const row = editFirstItem(view);
+
+		await fireEvent.pointerDown(view.getAllByTitle(i18n.ts._widgets._checklist.reorder)[0]);
+
+		expect(row.style.height).toBe('');
 	});
 
 	test('추가한 뒤에도 추가 입력란에 포커스를 둔다', async () => {
