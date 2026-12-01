@@ -351,7 +351,11 @@ describe('체크리스트', () => {
 		expect(view.emitted('updateProps')).toBeUndefined();
 	});
 
-	test.each(['  ', '우유 ', '우유\n두유'])('창만 포커스를 잃으면 입력란을 그대로 둔다(%j)', async (input) => {
+	test.each([
+		['  ', undefined],
+		['우유 ', undefined],
+		['우유\n두유', ['우유 두유:false', '빵:false']],
+	])('창만 포커스를 잃으면 입력란은 그대로 두고 다듬은 내용을 저장한다(%j)', async (input, saved) => {
 		const view = renderChecklist(twoItems());
 		const field = itemField(view);
 		field.focus();
@@ -362,7 +366,7 @@ describe('체크리스트', () => {
 		await nextTick();
 
 		expect(field.value).toBe(input);
-		expect(view.emitted('updateProps')).toBeUndefined();
+		expect(view.emitted('updateProps') && lastSavedItems(view)).toEqual(saved);
 	});
 
 	test('창만 포커스를 잃어도 다듬을 것이 없는 편집은 바로 저장한다', async () => {
@@ -377,7 +381,7 @@ describe('체크리스트', () => {
 		expect(lastSavedItems(view)).toEqual(['두유:false', '빵:false']);
 	});
 
-	test('창이 포커스를 잃어 미룬 편집은 포커스가 빠질 때 저장한다', async () => {
+	test('창만 포커스를 잃은 뒤 포커스가 빠지면 다듬은 내용을 보여 준다', async () => {
 		const view = renderChecklist(twoItems());
 		const field = itemField(view);
 		field.focus();
@@ -388,7 +392,104 @@ describe('체크리스트', () => {
 		field.blur();
 		await nextTick();
 
-		expect(lastSavedItems(view)).toEqual(['두유:false', '빵:false']);
+		expect(view.getByRole<HTMLTextAreaElement>('textbox', { name: `${i18n.ts.edit}: 두유` }).value).toBe('두유');
+	});
+
+	// 포커스를 둔 채 첫 항목을 고친다
+	async function typeFirstItem(view: ReturnType<typeof render>, text: string) {
+		const field = itemField(view);
+		field.focus();
+		await fireEvent.update(field, text);
+		return field;
+	}
+
+	function fakeDataTransfer() {
+		const data = new Map<string, string>();
+		return {
+			get types() { return [...data.keys()]; },
+			setData: (type: string, value: string) => data.set(type.toLowerCase(), value),
+			getData: (type: string) => data.get(type.toLowerCase()) ?? '',
+		};
+	}
+
+	// 첫 항목의 손잡이를 끌어 둘째 항목 아래에 놓는다. 터치 끌기처럼 blur는 없다.
+	async function dragFirstBelowSecond(view: ReturnType<typeof render>, between = () => {}) {
+		const dataTransfer = fakeDataTransfer();
+		const handle = view.getAllByTitle(i18n.ts._widgets._checklist.reorder)[0];
+		const target = view.getAllByTestId('checklist-item')[1].parentElement!.nextElementSibling!;
+		await fireEvent.dragStart(handle, { dataTransfer });
+		between();
+		await fireEvent.drop(target, { dataTransfer });
+	}
+
+	test('편집 중에 끌어 순서를 바꾸면 편집도 저장한다', async () => {
+		const view = renderChecklist(twoItems());
+		await typeFirstItem(view, '두유');
+
+		await dragFirstBelowSecond(view);
+
+		expect(lastSavedItems(view)).toEqual(['빵:false', '두유:false']);
+	});
+
+	test('끄는 중에 저장한 편집은 놓은 뒤에도 남는다', async () => {
+		const view = renderChecklist(twoItems());
+		await typeFirstItem(view, '두유');
+
+		await dragFirstBelowSecond(view, () => window.dispatchEvent(new Event('pagehide')));
+
+		expect(lastSavedItems(view)).toEqual(['빵:false', '두유:false']);
+	});
+
+	test.each([
+		['다른 항목을 체크하면', (view: ReturnType<typeof render>) => fireEvent.click(view.getByRole('checkbox', { name: '빵' })), ['두유:false', '빵:true']],
+		['다른 항목을 지우면', (view: ReturnType<typeof render>) => fireEvent.click(view.getByRole('button', { name: `${i18n.ts.remove}: 빵` })), ['두유:false']],
+		['페이지를 떠나면', () => window.dispatchEvent(new Event('pagehide')), ['두유:false', '빵:false']],
+		['문서가 숨겨지면', () => {
+			vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+			document.dispatchEvent(new Event('visibilitychange'));
+		}, ['두유:false', '빵:false']],
+		['위젯이 사라지면', (view: ReturnType<typeof render>) => view.unmount(), ['두유:false', '빵:false']],
+	])('편집 중에 %s 편집도 저장한다', async (_, act, expected) => {
+		const view = renderChecklist(twoItems());
+		await typeFirstItem(view, '두유');
+
+		await act(view);
+
+		expect(lastSavedItems(view)).toEqual(expected);
+	});
+
+	test('편집 중에 항목을 추가하면 편집도 저장한다', async () => {
+		const view = renderChecklist(twoItems());
+		await typeFirstItem(view, '두유');
+		const input = view.getByRole('textbox', { name: i18n.ts._widgets._checklist.addItem });
+
+		await fireEvent.update(input, '달걀');
+		await fireEvent.submit(input.closest('form')!);
+
+		expect(lastSavedItems(view)).toEqual(['두유:false', '빵:false', '달걀:false']);
+	});
+
+	test('편집 중에 위젯 내용이 바뀌면 바뀐 내용에 편집을 더해 저장한다', async () => {
+		const view = renderChecklist(twoItems());
+		const field = await typeFirstItem(view, '두유 ');
+
+		await view.rerender({ widget: { id: 'w3', data: { items: [twoItems()[0], { id: 'i2', text: '식빵', done: true }] } } });
+		await nextTick();
+
+		expect(lastSavedItems(view)).toEqual(['두유:false', '식빵:true']);
+		expect(field.value).toBe('두유 ');
+	});
+
+	test('저장한 뒤 이어서 친 내용도 저장한다', async () => {
+		const view = renderChecklist(twoItems());
+		const field = await typeFirstItem(view, '두유 ');
+		window.dispatchEvent(new Event('pagehide'));
+		await nextTick();
+
+		await fireEvent.update(field, '두유 한 팩');
+		window.dispatchEvent(new Event('pagehide'));
+
+		expect(lastSavedItems(view)).toEqual(['두유 한 팩:false', '빵:false']);
 	});
 
 	test.each([

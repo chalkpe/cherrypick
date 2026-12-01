@@ -16,7 +16,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			manualDragStart
 			strictGroup
 			confineItems
-			@update:modelValue="v => update(v)"
+			@update:modelValue="reorder"
 		>
 			<template #default="{ item, dragStart }">
 				<div :class="[$style.item, { [$style.done]: item.done }]" data-testid="checklist-item">
@@ -43,20 +43,20 @@ SPDX-License-Identifier: AGPL-3.0-only
 						:class="$style.check"
 						:aria-checked="item.done"
 						:aria-label="item.text"
-						@click="update(setItemDone(items, item.id, !item.done))"
+						@click="commit(setItemDone(items, item.id, !item.done))"
 					>
 						<i :class="item.done ? 'ti ti-square-check' : 'ti ti-square'"></i>
 					</button>
 					<!-- 입력란의 높이는 같은 내용을 담은 data-value가 정해, 폭이 바뀌어도 전체가 보인다 -->
-					<div :key="fieldKeys[item.id] ?? 0" :class="$style.textWrap" :data-value="item.text">
+					<div :key="fieldKeys[item.id] ?? 0" :class="$style.textWrap" :data-value="shownText(item)">
 						<textarea
 							:class="$style.text"
 							rows="1"
-							:value="item.text"
+							:value="shownText(item)"
 							:maxlength="CHECKLIST_ITEM_MAX_LENGTH"
 							:aria-label="`${i18n.ts.edit}: ${item.text}`"
 							@beforeinput="onBeforeInput"
-							@input="onItemInput"
+							@input="onItemInput(item, $event)"
 							@keydown.enter="onItemEnter"
 							@blur="onItemBlur(item, $event)"
 							@dragstart.stop.prevent
@@ -77,7 +77,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, useTemplateRef } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, useTemplateRef, watch } from 'vue';
 import { useWidgetPropsManager } from './widget.js';
 import { useWidgetContent } from './use-widget-content.js';
 import type { WidgetComponentEmits, WidgetComponentExpose, WidgetComponentProps } from './widget.js';
@@ -134,13 +134,58 @@ const full = computed(() => items.value.length >= CHECKLIST_MAX_ITEMS);
 const root = useTemplateRef('root');
 const adder = useTemplateRef('adder');
 
-function update(newItems: ChecklistItem[]) {
-	set(newItems, 0);
+// 항목 입력란에서 친 글. dirty는 아직 저장하지 않았다는 뜻이고, saved는 입력란의 글에 대응해 저장된 내용이다.
+// 반응형으로 두면 칠 때마다 목록을 다시 그려 아래 항목에 이동 효과가 걸리므로, 보통 객체에 담는다.
+const edits: Partial<Record<string, { text: string; saved: string; dirty: boolean }>> = {};
+
+// 목록은 여기에서만 저장하며, 저장하지 않은 편집을 함께 담는다. 터치로 끌 때처럼 포커스가 빠지지 않은 채 목록이 바뀔 수 있다.
+function commit(newItems: ChecklistItem[] = items.value) {
+	let result = newItems;
+	for (const [id, edit] of Object.entries(edits)) {
+		const item = result.find(x => x.id === id);
+		if (edit?.dirty !== true || item == null) continue;
+		// 붙여넣거나 끌어다 놓은 줄바꿈은 공백으로 바꾼다. 비운 채로 두면 원래 내용이 남는다. 삭제는 삭제 버튼으로 한다.
+		const text = edit.text.replace(/\s*\n\s*/g, ' ').trim() || item.text;
+		edit.saved = text;
+		edit.dirty = false;
+		if (text !== item.text) result = setItemText(result, id, text);
+	}
+	if (result !== items.value) set(result, 0);
 }
+
+// 입력란에는 친 글을 그대로 둔다. 다듬은 값으로 바꾸지 않는다. 저장한 뒤 다른 곳에서 내용이 바뀌면 바뀐 내용을 보여 준다.
+function shownText(item: ChecklistItem) {
+	const edit = edits[item.id];
+	return edit != null && (edit.dirty || edit.saved === item.text) ? edit.text : item.text;
+}
+
+// 놓인 항목은 끌기를 시작할 때의 복사본이라, 순서만 받고 내용은 지금 목록에서 가져온다.
+function reorder(newItems: ChecklistItem[]) {
+	commit(newItems.map(x => items.value.find(item => item.id === x.id)).filter(x => x != null));
+}
+
+// 다른 탭에서 바뀐 내용을 받으면 저장하지 않은 편집을 더해 저장한다.
+watch(items, () => commit());
+
+// 포커스를 둔 채 페이지를 떠날 수 있다.
+const onPageHide = () => commit();
+const onVisibilityChange = () => {
+	if (window.document.visibilityState === 'hidden') commit();
+};
+onMounted(() => {
+	window.addEventListener('pagehide', onPageHide);
+	window.document.addEventListener('visibilitychange', onVisibilityChange);
+});
+// unmount가 끝난 뒤에는 emit이 전달되지 않으므로 그 전에 저장한다.
+onBeforeUnmount(() => {
+	commit();
+	window.removeEventListener('pagehide', onPageHide);
+	window.document.removeEventListener('visibilitychange', onVisibilityChange);
+});
 
 function add() {
 	if (newText.value.trim() === '' || full.value) return;
-	update(addItem(items.value, newText.value, genId()));
+	commit(addItem(items.value, newText.value, genId()));
 	newText.value = '';
 }
 
@@ -151,7 +196,7 @@ function onAdderBeforeInput(ev: Event) {
 }
 
 // 브라우저의 실행 취소 기록은 입력란의 값을 코드로 바꿔도 남아, 나중의 실행 취소가 지웠던 글자를 겹쳐 넣는다.
-// 그래서 입력란의 값은 코드로 바꾸지 않는다. 포커스가 빠지면 저장하고, 입력란을 새로 만들어 저장된 내용을 보여 준다.
+// 그래서 포커스를 둔 입력란의 값은 코드로 바꾸지 않는다. 포커스가 빠지면 입력란을 새로 만들어 저장된 내용을 보여 준다.
 const fieldKeys = ref<Record<string, number>>({});
 
 // 항목은 한 줄의 글이다. 화면에서만 여러 줄로 보인다.
@@ -160,9 +205,9 @@ function onBeforeInput(ev: Event) {
 	if (inputType === 'insertLineBreak' || inputType === 'insertParagraph') ev.preventDefault();
 }
 
-function onItemInput(ev: Event) {
+function onItemInput(item: ChecklistItem, ev: Event) {
 	const field = ev.target as HTMLTextAreaElement;
-	field.dataset.edited = 'true';
+	edits[item.id] = { text: field.value, saved: item.text, dirty: true };
 	if (field.parentElement != null) field.parentElement.dataset.value = field.value;
 }
 
@@ -175,15 +220,12 @@ function onItemEnter(ev: KeyboardEvent) {
 }
 
 function onItemBlur(item: ChecklistItem, ev: Event) {
-	const field = ev.target as HTMLTextAreaElement;
-	if (field.dataset.edited == null) return;
-	// 붙여넣거나 끌어다 놓은 줄바꿈은 공백으로 바꾼다. 비운 채로 두면 저장하지 않아 원래 내용이 남는다. 삭제는 삭제 버튼으로 한다.
-	const text = field.value.replace(/\s*\n\s*/g, ' ').trim();
-	// 창만 포커스를 잃으면 입력란은 활성 요소로 남는다. 저장한 내용이 입력란의 글과 다르면 화면을 갱신할 때 값이 바뀌므로 미룬다.
-	const stays = window.document.activeElement === field;
-	if (stays && text !== field.value) return;
-	if (text !== '' && text !== item.text) update(setItemText(items.value, item.id, text));
-	if (!stays) fieldKeys.value[item.id] = (fieldKeys.value[item.id] ?? 0) + 1;
+	if (edits[item.id] == null) return;
+	commit();
+	// 창만 포커스를 잃으면 입력란은 활성 요소로 남는다.
+	if (window.document.activeElement === ev.target) return;
+	delete edits[item.id];
+	fieldKeys.value[item.id] = (fieldKeys.value[item.id] ?? 0) + 1;
 }
 
 // 누르는 도중에 편집하던 항목의 높이가 바뀌면 아래의 버튼이 밀려 클릭이 빗나간다. 손을 뗄 때까지 높이를 붙잡는다.
@@ -222,12 +264,12 @@ function remove(id: string) {
 	const checks = root.value?.querySelectorAll<HTMLElement>('[role="checkbox"]');
 	const index = items.value.findIndex(x => x.id === id);
 	const next = checks?.[index + 1] ?? checks?.[index - 1] ?? adder.value;
-	update(removeItem(items.value, id));
+	commit(removeItem(items.value, id));
 	nextTick(() => next?.focus());
 }
 
 function move(id: string, delta: number, handle: HTMLElement) {
-	update(moveItem(items.value, id, delta));
+	commit(moveItem(items.value, id, delta));
 	// 옮긴 항목에 포커스를 두어 이어서 옮길 수 있게 한다.
 	nextTick(() => handle.focus());
 }
