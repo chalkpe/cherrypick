@@ -13997,6 +13997,10 @@ export interface Locale extends ILocale {
              */
             "switchProfile_description": string;
         };
+        /**
+         * カラムを削除しますか？カラム内のウィジェットに書いた内容も一緒に削除されます。
+         */
+        "removeColumnWithContentConfirm": string;
         "_columns": {
             /**
              * メイン

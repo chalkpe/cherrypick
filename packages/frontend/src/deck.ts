@@ -13,6 +13,7 @@ import type { MenuItem } from '@/types/menu.js';
 import { genId } from '@/utility/id.js';
 import { deepClone } from '@/utility/clone.js';
 import { applyStoredWidgetContent } from '@/utility/deck-widget-content.js';
+import { hasWidgetContent } from '@/utility/widget-content.js';
 import { prefer } from '@/preferences.js';
 import * as os from '@/os.js';
 
@@ -158,7 +159,15 @@ export function addColumn(column: Column) {
 	saveCurrentDeckProfile();
 }
 
-export function removeColumn(id: Column['id']) {
+export async function removeColumn(id: Column['id']) {
+	// 위젯 칼럼을 지우면 위젯에 적은 내용도 사라진다. 그 밖의 칼럼은 기다리지 않고 바로 지운다.
+	if (columns.value.find(c => c.id === id)?.widgets?.some(hasWidgetContent)) {
+		const { canceled } = await os.confirm({
+			type: 'warning',
+			text: i18n.ts._deck.removeColumnWithContentConfirm,
+		});
+		if (canceled) return;
+	}
 	columns.value = columns.value.filter(c => c.id !== id);
 	layout.value = layout.value.map(ids => ids.filter(_id => _id !== id)).filter(ids => ids.length > 0);
 	saveCurrentDeckProfile();

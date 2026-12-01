@@ -13,7 +13,7 @@ const prefer = await vi.hoisted(async () => {
 });
 
 vi.mock('@/preferences.js', () => ({ prefer }));
-vi.mock('@/os.js', () => ({ popupMenu: vi.fn(), inputText: vi.fn() }));
+vi.mock('@/os.js', () => ({ popupMenu: vi.fn(), inputText: vi.fn(), confirm: vi.fn() }));
 
 function profile(name: string, text: string) {
 	return {
@@ -52,6 +52,7 @@ async function chooseMenu(deck: Deck, text: string) {
 beforeEach(() => {
 	vi.mocked(os.popupMenu).mockReset();
 	vi.mocked(os.inputText).mockReset();
+	vi.mocked(os.confirm).mockReset();
 	prefer.reset({ 'deck.profile': 'A', 'deck.profiles': [profile('A', '가'), profile('B', '나')] });
 });
 
@@ -145,5 +146,57 @@ describe('저장할 프로필', () => {
 
 		expect(deck.columns.value[1].id).toBe('w-B');
 		expect(savedMemo('B')).toBe('우유');
+	});
+});
+
+describe('칼럼 삭제', () => {
+	function columnIds(deck: Deck) {
+		return deck.columns.value.map(c => c.id);
+	}
+
+	function openDeckWith(column: Record<string, unknown>) {
+		const base = profile('A', '');
+		prefer.reset({ 'deck.profile': 'A', 'deck.profiles': [{ ...base, layout: [['n-A'], ['x']], columns: [base.columns[0], { id: 'x', name: null, width: 300, ...column }] }] });
+		return openDeck();
+	}
+
+	test.each([
+		['메모', 'memo', { text: '우유' }],
+		['추첨', 'raffle', { text: '사과' }],
+		['체크리스트', 'checklist', { items: [{ id: 'i1', text: '우유', done: false }] }],
+	])('내용이 있는 %s 위젯이 든 칼럼은 확인한 뒤에 지운다', async (_, name, data) => {
+		vi.mocked(os.confirm).mockResolvedValue({ canceled: false });
+		const deck = await openDeckWith({ type: 'widgets', widgets: [{ id: 'c', name: 'clock', data: {} }, { id: 'w', name, data }] });
+
+		await deck.removeColumn('x');
+
+		expect(os.confirm).toHaveBeenCalledOnce();
+		expect(vi.mocked(os.confirm).mock.calls[0][0].type).toBe('warning');
+		expect(columnIds(deck)).toEqual(['n-A']);
+		expect(deck.layout.value).toEqual([['n-A']]);
+	});
+
+	test('확인을 취소하면 칼럼을 지우지 않는다', async () => {
+		vi.mocked(os.confirm).mockResolvedValue({ canceled: true });
+		const deck = await openDeckWith({ type: 'widgets', widgets: [{ id: 'w', name: 'memo', data: { text: '우유' } }] });
+
+		await deck.removeColumn('x');
+
+		expect(columnIds(deck)).toEqual(['n-A', 'x']);
+		expect(prefer.s['deck.profiles'][0].columns).toHaveLength(2);
+	});
+
+	test.each([
+		['타임라인 칼럼', { type: 'tl', tl: 'home' }],
+		['알림 칼럼', { type: 'notifications' }],
+		['빈 위젯 칼럼', { type: 'widgets', widgets: [] }],
+		['내용 없는 위젯만 있는 칼럼', { type: 'widgets', widgets: [{ id: 'w', name: 'memo', data: { text: ' ' } }, { id: 'c', name: 'clock', data: {} }] }],
+	])('%s은 묻지 않고 바로 지운다', async (_, column) => {
+		const deck = await openDeckWith(column);
+
+		void deck.removeColumn('x');
+
+		expect(columnIds(deck)).toEqual(['n-A']);
+		expect(os.confirm).not.toHaveBeenCalled();
 	});
 });

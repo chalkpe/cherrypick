@@ -3677,7 +3677,7 @@ _deck:
     settings_description: "デッキUIの詳細設定を行えます。"
     switchProfile_title: "プロファイル切り替え"
     switchProfile_description: "UIのレイアウトをプロファイルとして保存し、いつでも切り替えられるようにできます。"
-
+  removeColumnWithContentConfirm: "カラムを削除しますか？カラム内のウィジェットに書いた内容も一緒に削除されます。"
   _columns:
     main: "メイン"
     widgets: "ウィジェット"

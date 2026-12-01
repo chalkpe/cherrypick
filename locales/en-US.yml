@@ -3588,6 +3588,7 @@ _deck:
     settings_description: "You can configure detailed settings for the deck UI."
     switchProfile_title: "Profile Switching"
     switchProfile_description: "You can save UI layouts as profiles and switch between them at any time."
+  removeColumnWithContentConfirm: "Delete this column? Anything written in its widgets will be deleted as well."
   _columns:
     main: "Main"
     widgets: "Widgets"
