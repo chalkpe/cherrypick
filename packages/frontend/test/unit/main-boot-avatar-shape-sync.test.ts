@@ -78,13 +78,22 @@ vi.mock('@/utility/misskey-api.js', () => ({ misskeyApi: mocks.misskeyApi }));
 vi.mock('@/utility/snow-effect-watcher.js', () => ({ watchSnowEffect: vi.fn() }));
 
 import { mainBoot } from '@/boot/main-boot.js';
+import { initializeSw } from '@/utility/initialize-sw.js';
 
 beforeEach(() => {
 	vi.clearAllMocks();
 	mocks.misskeyApi.mockResolvedValue({});
 	mocks.accountRefreshed = Promise.resolve(true);
-	mocks.prefer.s.setFederationAvatarShape = true;
-	mocks.prefer.s.squareAvatars = true;
+	mocks.prefer.reset({
+		menu: [],
+		serverDisconnectedBehavior: 'quiet',
+		enableSeasonalScreenEffect: false,
+		welcomeBackToast: false,
+		setFederationAvatarShape: true,
+		squareAvatars: true,
+		syncDeviceDarkMode: false,
+		'deck.useSimpleUiForNonRootPages': false,
+	});
 	Object.assign(mocks.me, { setFederationAvatarShape: true, isSquareAvatars: true });
 });
 
@@ -129,4 +138,26 @@ test('boot saves nothing when the account could not be refreshed', async () => {
 	await flush();
 
 	expect(mocks.misskeyApi).not.toHaveBeenCalled();
+});
+
+test('boot completes when saving the avatar shape is rejected', async () => {
+	const unhandled = vi.fn();
+	process.on('unhandledRejection', unhandled);
+	const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
+	const error = { code: 'RATE_LIMIT_EXCEEDED' };
+	mocks.misskeyApi.mockRejectedValueOnce(error);
+	mocks.me.isSquareAvatars = false;
+
+	try {
+		await mainBoot();
+		await flush();
+
+		expect(mocks.misskeyApi).toHaveBeenCalledTimes(1);
+		expect(initializeSw).toHaveBeenCalledTimes(1);
+		expect(consoleError).toHaveBeenCalledWith(expect.any(String), error);
+		expect(unhandled).not.toHaveBeenCalled();
+	} finally {
+		process.off('unhandledRejection', unhandled);
+		consoleError.mockRestore();
+	}
 });

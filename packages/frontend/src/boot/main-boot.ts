@@ -394,7 +394,7 @@ export async function mainBoot() {
 			const params = getAvatarShapeSyncParams($i, prefer.s, $i.policies.canSetFederationAvatarShape);
 			if (params) await misskeyApi('i/update', params);
 		}).catch(err => {
-			console.error('Failed to sync the avatar shape setting:', err);
+			console.error('Failed to refresh the account or sync the avatar shape setting:', err);
 		});
 	}
 

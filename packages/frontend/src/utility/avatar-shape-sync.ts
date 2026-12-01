@@ -6,7 +6,7 @@
 import type * as Misskey from 'cherrypick-js';
 
 /**
- * 이 기기의 아바타 모양 설정을 서버에 맞추려면 `i/update`로 보내야 하는 값을 돌려준다.
+ * 이 기기의 프로필 아이콘 모양 설정을 서버에 맞추려면 `i/update`로 보내야 하는 값을 돌려준다.
  * 보낼 필요가 없으면 null. `i/update`는 사용 한도를 쓰고 원격 팔로워에게 프로필 Update를 보내므로 값이 다를 때만 보낸다
  */
 export function getAvatarShapeSyncParams(
