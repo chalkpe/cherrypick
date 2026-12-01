@@ -149,6 +149,25 @@ describe.each(targets)('$name 저장', ({ index, key, before, draft, sent, saved
 		expect(button.disabled).toBe(false);
 	});
 
+	test('저장 중에 입력칸을 고치면 응답이 와도 그대로 두고, 계정 정보만 갱신한 뒤 다시 저장할 수 있다', async () => {
+		const { api, updateAccount, me } = await mocks;
+		const request = deferred();
+		api.mockReturnValue(request.promise);
+		const { textarea, button } = await mountPage(index);
+
+		await fireEvent.update(textarea, draft);
+		await fireEvent.click(button);
+		await fireEvent.update(textarea, `${draft}\nmore.example`);
+		expect(button.disabled).toBe(true);
+
+		request.resolve({ ...me, [key]: saved });
+		await flush();
+
+		expect(updateAccount).toHaveBeenCalledWith({ [key]: saved });
+		expect(textarea.value).toBe(`${draft}\nmore.example`);
+		expect(button.disabled).toBe(false);
+	});
+
 	test('계정 정보가 바뀌어도 입력칸은 따라 바뀌지 않는다', async () => {
 		const { me } = await mocks;
 		const { textarea } = await mountPage(index);

@@ -77,9 +77,12 @@ async function onSaveClick() {
 		return lines;
 	};
 
+	// 저장 중에 입력칸을 고쳤는지 알 수 있도록 보낼 때의 내용을 기억해 둔다.
+	const sent = mutedWords.value;
+
 	let parsed;
 	try {
-		parsed = parseMutes(mutedWords.value);
+		parsed = parseMutes(sent);
 	} catch (err) {
 		// already displayed error message in parseMutes
 		return;
@@ -87,8 +90,12 @@ async function onSaveClick() {
 
 	saving.value = true;
 	try {
-		mutedWords.value = render(await props.save(parsed));
-		changed.value = false;
+		const saved = await props.save(parsed);
+		// 그 사이 고친 초안은 덮어쓰지 않고 다시 저장할 수 있게 둔다.
+		if (mutedWords.value === sent) {
+			mutedWords.value = render(saved);
+			changed.value = false;
+		}
 	} catch {
 		// 오류 대화상자는 저장 함수에서 이미 띄운다.
 	} finally {
