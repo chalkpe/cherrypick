@@ -340,7 +340,7 @@ describe('체크리스트', () => {
 		expect(sizingText(field)).toBe('두유 한 팩 우유');
 	});
 
-	test('Enter는 줄을 바꾸지 않고 편집한 내용을 저장하며 포커스를 둔다', async () => {
+	test('Enter는 줄을 바꾸지 않고 편집한 내용을 저장하며 포커스를 뺀다', async () => {
 		const view = renderChecklist(twoItems());
 		const field = itemField(view);
 		field.focus();
@@ -354,7 +354,7 @@ describe('체크리스트', () => {
 		expect(enter.defaultPrevented).toBe(true);
 		expect(lastSavedItems(view)).toEqual(['두유:false', '빵:false']);
 		expect(view.emitted('updateProps')).toHaveLength(1);
-		expect(document.activeElement).toBe(field);
+		expect(document.activeElement).not.toBe(field);
 	});
 
 	test('조합 중인 Enter로는 저장하지 않는다', async () => {
@@ -389,6 +389,81 @@ describe('체크리스트', () => {
 		expect(field.value).toBe(expected);
 		expect(sizingText(field)).toBe(expected);
 		expect(view.emitted('updateProps')).toBeUndefined();
+	});
+
+	test('입력한 항목 입력란에서 포커스가 빠지면 입력란을 새로 만든다', async () => {
+		const view = renderChecklist(twoItems());
+		const field = itemField(view);
+		field.focus();
+		await fireEvent.update(field, '  ');
+		await fireEvent.change(field);
+
+		field.blur();
+		await nextTick();
+
+		expect(itemField(view)).not.toBe(field);
+		expect(itemField(view).value).toBe('우유');
+	});
+
+	test.each([
+		['입력하지 않은 입력란에서 포커스가 빠지면', false, (field: HTMLTextAreaElement) => field.blur()],
+		['창만 포커스를 잃어 입력란이 활성 요소로 남으면', true, (field: HTMLTextAreaElement) => field.dispatchEvent(new FocusEvent('blur'))],
+	])('%s 입력란을 그대로 둔다', async (_, type, leave) => {
+		const view = renderChecklist(twoItems());
+		const field = itemField(view);
+		field.focus();
+		if (type) await fireEvent.input(field);
+
+		leave(field);
+		await nextTick();
+
+		expect(itemField(view)).toBe(field);
+	});
+
+	test('추가 입력란은 추가한 뒤에도 포커스를 두고, 포커스가 빠지면 새로 만든다', async () => {
+		const view = renderChecklist(twoItems());
+		const adder = () => view.getByRole('textbox', { name: i18n.ts._widgets._checklist.addItem });
+		const input = adder();
+		input.focus();
+		await fireEvent.update(input, '두유');
+		await fireEvent.submit(input.closest('form')!);
+		const focused = document.activeElement;
+
+		input.blur();
+		await nextTick();
+
+		expect(focused).toBe(input);
+		expect(adder()).not.toBe(input);
+	});
+
+	test('줄바꿈이 있는 글을 붙여넣으면 공백으로 바꾼 글을 편집 명령으로 넣는다', () => {
+		const execCommand = vi.fn(() => true);
+		Object.defineProperty(document, 'execCommand', { value: execCommand, configurable: true });
+		const view = renderChecklist(twoItems());
+		const paste = new Event('paste', { cancelable: true });
+		Object.defineProperty(paste, 'clipboardData', { value: { getData: () => '두유\r\n한 팩\n' } });
+
+		itemField(view).dispatchEvent(paste);
+
+		expect(execCommand).toHaveBeenCalledExactlyOnceWith('insertText', false, '두유 한 팩 ');
+		expect(paste.defaultPrevented).toBe(true);
+		delete (document as any).execCommand;
+	});
+
+	test.each(['historyUndo', 'historyRedo'])('값을 코드로 바꾼 입력란에서는 %s를 막는다', async (inputType) => {
+		const view = renderChecklist(twoItems());
+		const field = itemField(view);
+		field.focus();
+		const before = new InputEvent('beforeinput', { inputType, cancelable: true });
+		field.dispatchEvent(before);
+		await fireEvent.update(field, '  ');
+		await fireEvent.change(field);
+
+		const after = new InputEvent('beforeinput', { inputType, cancelable: true });
+		field.dispatchEvent(after);
+
+		expect(before.defaultPrevented).toBe(false);
+		expect(after.defaultPrevented).toBe(true);
 	});
 
 	test('항목이 100개이면 더 추가할 수 없다', async () => {

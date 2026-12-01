@@ -48,13 +48,16 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<!-- 입력란의 높이는 같은 내용을 담은 data-value가 정해, 폭이 바뀌어도 전체가 보인다 -->
 					<div :class="$style.textWrap" :data-value="item.text">
 						<textarea
+							:key="fieldKeys[item.id] ?? 0"
 							:class="$style.text"
 							rows="1"
 							:value="item.text"
 							:maxlength="CHECKLIST_ITEM_MAX_LENGTH"
 							:aria-label="`${i18n.ts.edit}: ${item.text}`"
-							@beforeinput="preventLineBreak"
+							@beforeinput="onBeforeInput"
+							@paste="onItemPaste"
 							@input="onItemInput"
+							@blur="onItemBlur(item.id, $event)"
 							@keydown.enter="onItemEnter(item, $event)"
 							@change="onEdit(item, $event)"
 							@dragstart.stop.prevent
@@ -65,7 +68,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			</template>
 		</MkDraggable>
 		<form :class="$style.adder" @submit.prevent="add">
-			<input v-model="newText" :class="$style.newText" type="text" :placeholder="i18n.ts._widgets._checklist.addItem" :maxlength="CHECKLIST_ITEM_MAX_LENGTH" :aria-label="i18n.ts._widgets._checklist.addItem">
+			<input :key="adderKey" v-model="newText" :class="$style.newText" type="text" :placeholder="i18n.ts._widgets._checklist.addItem" :maxlength="CHECKLIST_ITEM_MAX_LENGTH" :aria-label="i18n.ts._widgets._checklist.addItem" @input="markEdited" @blur="onAdderBlur">
 			<MkButton small primary type="submit" :disabled="newText.trim() === '' || full" :aria-label="i18n.ts.add"><i class="ti ti-plus"></i></MkButton>
 		</form>
 		<MkInfo v-if="full && warning == null">{{ i18n.tsx._widgets._checklist.maxItems({ n: CHECKLIST_MAX_ITEMS }) }}</MkInfo>
@@ -140,21 +143,61 @@ function add() {
 	newText.value = '';
 }
 
+// 브라우저의 실행 취소 기록은 값을 코드로 바꿔도 남아, 나중의 실행 취소가 지웠던 글자를 겹쳐 넣는다.
+// 포커스가 빠진 입력란은 새로 만들어 기록이 가리킬 곳을 없앤다.
+const fieldKeys = ref<Record<string, number>>({});
+const adderKey = ref(0);
+
+function markEdited(ev: Event) {
+	(ev.target as HTMLElement).dataset.edited = 'true';
+}
+
+function isLeftAfterEdit(ev: Event) {
+	const field = ev.target as HTMLElement;
+	// 창만 포커스를 잃은 경우에는 돌아와 이어서 쓸 수 있게 둔다.
+	return field.dataset.edited != null && window.document.activeElement !== field;
+}
+
+function onItemBlur(id: string, ev: Event) {
+	if (isLeftAfterEdit(ev)) fieldKeys.value[id] = (fieldKeys.value[id] ?? 0) + 1;
+}
+
+function onAdderBlur(ev: Event) {
+	if (isLeftAfterEdit(ev)) adderKey.value++;
+}
+
+// 포커스를 둔 채 값을 코드로 바꾼 입력란은 새로 만들기 전까지 실행 취소를 막는다.
+function rewrite(field: HTMLTextAreaElement, value: string) {
+	if (field.value === value) return;
+	field.value = value;
+	field.dataset.rewritten = 'true';
+}
+
 function syncHeight(field: HTMLTextAreaElement) {
 	if (field.parentElement != null) field.parentElement.dataset.value = field.value;
 }
 
 // 항목은 한 줄의 글이다. 화면에서만 여러 줄로 보인다.
-function preventLineBreak(ev: InputEvent) {
-	if (ev.inputType === 'insertLineBreak' || ev.inputType === 'insertParagraph') ev.preventDefault();
+function onBeforeInput(ev: Event) {
+	const { inputType } = ev as InputEvent;
+	const rewritten = (ev.target as HTMLElement).dataset.rewritten != null;
+	if (inputType === 'insertLineBreak' || inputType === 'insertParagraph' || (rewritten && (inputType === 'historyUndo' || inputType === 'historyRedo'))) ev.preventDefault();
+}
+
+// 편집 명령으로 넣으면 실행 취소 기록이 입력란의 값과 어긋나지 않는다.
+function onItemPaste(ev: ClipboardEvent) {
+	const pasted = ev.clipboardData?.getData('text/plain') ?? '';
+	if (!/[\r\n]/.test(pasted)) return;
+	if (window.document.execCommand('insertText', false, pasted.replace(/\r\n|[\r\n]/g, ' '))) ev.preventDefault();
 }
 
 function onItemInput(ev: Event) {
 	const field = ev.target as HTMLTextAreaElement;
+	markEdited(ev);
 	if (field.value.includes('\n')) {
-		// 붙여넣은 줄바꿈은 공백으로 바꾼다. 글자 수가 같으므로 커서는 그 자리에 둔다.
+		// 끌어다 놓기 등으로 들어온 줄바꿈은 공백으로 바꾼다. 글자 수가 같으므로 커서는 그 자리에 둔다.
 		const { selectionStart, selectionEnd } = field;
-		field.value = field.value.replaceAll('\n', ' ');
+		rewrite(field, field.value.replaceAll('\n', ' '));
 		field.setSelectionRange(selectionStart, selectionEnd);
 	}
 	syncHeight(field);
@@ -165,15 +208,19 @@ function onItemEnter(item: ChecklistItem, ev: KeyboardEvent) {
 	if (ev.isComposing || ev.keyCode === 229) return;
 	ev.preventDefault();
 	onEdit(item, ev);
+	// 휴대폰의 화면 키보드가 내려가도록 포커스를 뺀다.
+	(ev.target as HTMLTextAreaElement).blur();
 }
 
 function onEdit(item: ChecklistItem, ev: Event) {
 	const field = ev.target as HTMLTextAreaElement;
 	// 비운 채로 두면 원래 내용으로 되돌린다. 삭제는 삭제 버튼으로 한다.
-	const text = field.value.trim() || item.text;
-	field.value = text;
+	// Enter로 저장한 뒤 change가 다시 올 수 있으므로 지금 저장된 내용과 비교한다.
+	const current = items.value.find(x => x.id === item.id)?.text ?? item.text;
+	const text = field.value.trim() || current;
+	rewrite(field, text);
 	syncHeight(field);
-	if (text !== item.text) update(setItemText(items.value, item.id, text));
+	if (text !== current) update(setItemText(items.value, item.id, text));
 }
 
 function move(id: string, delta: number, handle: HTMLElement) {
