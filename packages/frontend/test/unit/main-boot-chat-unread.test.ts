@@ -19,7 +19,7 @@ const mocks = vi.hoisted(() => ({
 	store: { realtimeMode: true, accountSetupWizard: -1, darkMode: false },
 }));
 
-vi.mock('@/boot/common.js', () => ({ common: vi.fn(async () => ({ isClientUpdated: false, isClientMigrated: false, lastVersion: '2026.11.0' })) }));
+vi.mock('@/boot/common.js', () => ({ common: vi.fn(async () => ({ isClientUpdated: false, isClientMigrated: false, lastVersion: '2026.11.0', accountRefreshed: Promise.resolve(undefined) })) }));
 vi.mock('@@/js/config.js', () => ({ ui: 'default' }));
 vi.mock('@/os.js', () => ({
 	alert: vi.fn(),
