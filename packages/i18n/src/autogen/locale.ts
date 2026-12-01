@@ -12652,6 +12652,10 @@ export interface Locale extends ILocale {
          * ランダム抽選
          */
         "raffle": string;
+        /**
+         * 保存できませんでした。内容を短くするか、ブラウザの保存容量を確認してください。
+         */
+        "contentNotSaved": string;
         "_raffle": {
             /**
              * 候補リスト
@@ -12665,6 +12669,10 @@ export interface Locale extends ILocale {
              * 抽選する
              */
             "draw": string;
+            /**
+             * {n}回目の抽選
+             */
+            "drawCount": ParameterizedString<"n">;
         };
         /**
          * チェックリスト
@@ -12679,6 +12687,10 @@ export interface Locale extends ILocale {
              * ドラッグして並べ替え
              */
             "reorder": string;
+            /**
+             * 項目は{n}個まで追加できます
+             */
+            "maxItems": ParameterizedString<"n">;
         };
     };
     "_widgetOptions": {

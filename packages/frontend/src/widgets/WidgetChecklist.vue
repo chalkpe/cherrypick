@@ -15,49 +15,63 @@ SPDX-License-Identifier: AGPL-3.0-only
 			direction="vertical"
 			manualDragStart
 			strictGroup
+			confineItems
 			@update:modelValue="v => update(v)"
 		>
 			<template #default="{ item, dragStart }">
 				<div :class="[$style.item, { [$style.done]: item.done }]" data-testid="checklist-item">
 					<span
+						:ref="el => setHandle(item.id, el)"
 						:class="$style.handle"
+						role="button"
+						tabindex="0"
+						aria-haspopup="menu"
+						:aria-label="`${i18n.ts._widgets._checklist.reorder}: ${item.text}`"
 						draggable="true"
 						:title="i18n.ts._widgets._checklist.reorder"
 						@dragstart.stop="dragStart"
 						@contextmenu.stop.prevent
+						@click="openReorderMenu(item)"
+						@keydown.enter.prevent="openReorderMenu(item)"
+						@keydown.space.prevent="openReorderMenu(item)"
 					><i class="ti ti-grip-vertical"></i></span>
 					<button
-						class="_button"
 						role="checkbox"
 						:class="$style.check"
 						:aria-checked="item.done"
 						:aria-label="item.text"
 						@click="update(setItemDone(items, item.id, !item.done))"
 					><i :class="item.done ? 'ti ti-square-check' : 'ti ti-square'"></i></button>
-					<input :class="$style.text" type="text" :value="item.text" :aria-label="i18n.ts.edit" @change="onEdit(item, $event)" @dragstart.stop.prevent>
-					<button class="_button" :class="$style.remove" :aria-label="i18n.ts.remove" @click="update(removeItem(items, item.id))"><i class="ti ti-x"></i></button>
+					<input :class="$style.text" type="text" :value="item.text" :maxlength="CHECKLIST_ITEM_MAX_LENGTH" :aria-label="`${i18n.ts.edit}: ${item.text}`" @change="onEdit(item, $event)" @dragstart.stop.prevent>
+					<button class="_button" :class="$style.remove" :aria-label="`${i18n.ts.remove}: ${item.text}`" @click="update(removeItem(items, item.id))"><i class="ti ti-x"></i></button>
 				</div>
 			</template>
 		</MkDraggable>
 		<form :class="$style.adder" @submit.prevent="add">
-			<input v-model="newText" :class="$style.text" type="text" :placeholder="i18n.ts._widgets._checklist.addItem" :aria-label="i18n.ts._widgets._checklist.addItem">
-			<MkButton small primary type="submit" :disabled="newText.trim() === ''" :aria-label="i18n.ts.add"><i class="ti ti-plus"></i></MkButton>
+			<input v-model="newText" :class="$style.text" type="text" :placeholder="i18n.ts._widgets._checklist.addItem" :maxlength="CHECKLIST_ITEM_MAX_LENGTH" :aria-label="i18n.ts._widgets._checklist.addItem">
+			<MkButton small primary type="submit" :disabled="newText.trim() === '' || full" :aria-label="i18n.ts.add"><i class="ti ti-plus"></i></MkButton>
 		</form>
+		<MkInfo v-if="full">{{ i18n.tsx._widgets._checklist.maxItems({ n: CHECKLIST_MAX_ITEMS }) }}</MkInfo>
+		<MkInfo v-if="failed" warn>{{ i18n.ts._widgets.contentNotSaved }}</MkInfo>
 	</div>
 </MkContainer>
 </template>
 
 <script lang="ts" setup>
-import { ref } from 'vue';
+import { computed, nextTick, ref } from 'vue';
+import type { ComponentPublicInstance } from 'vue';
 import { useWidgetPropsManager } from './widget.js';
 import { useWidgetContent } from './use-widget-content.js';
 import type { WidgetComponentEmits, WidgetComponentExpose, WidgetComponentProps } from './widget.js';
 import type { FormWithDefault, GetFormResultType } from '@/utility/form.js';
 import MkContainer from '@/components/MkContainer.vue';
+import MkInfo from '@/components/MkInfo.vue';
+import * as os from '@/os.js';
+import { CHECKLIST_ITEM_MAX_LENGTH, CHECKLIST_MAX_ITEMS, WIDGET_CONTENT_KEYS } from '@/utility/widget-content.js';
 import { i18n } from '@/i18n.js';
 import MkButton from '@/components/MkButton.vue';
 import MkDraggable from '@/components/MkDraggable.vue';
-import { addItem, removeItem, setItemDone, setItemText } from '@/utility/checklist.js';
+import { addItem, moveItem, removeItem, setItemDone, setItemText } from '@/utility/checklist.js';
 import type { ChecklistItem } from '@/utility/checklist.js';
 import { genId } from '@/utility/id.js';
 
@@ -72,6 +86,7 @@ const widgetPropsDef = {
 	items: {
 		type: 'array',
 		default: null as ChecklistItem[] | null,
+		required: false,
 		hidden: true,
 	},
 } satisfies FormWithDefault;
@@ -85,18 +100,23 @@ const { widgetProps, configure } = useWidgetPropsManager(name,
 	widgetPropsDef,
 	props,
 	emit,
-	{ contentKeys: ['items'] },
+	{ contentKeys: [WIDGET_CONTENT_KEYS.checklist] },
 );
 
-const { value: items, set } = useWidgetContent('items', widgetProps, props.widget?.id, emit, () => []);
+const { value: items, failed, set } = useWidgetContent(WIDGET_CONTENT_KEYS.checklist, widgetProps, props.widget?.id, emit,
+	() => [],
+	value => value.length <= CHECKLIST_MAX_ITEMS && value.every(item => item.text.length <= CHECKLIST_ITEM_MAX_LENGTH),
+);
 const newText = ref('');
+const full = computed(() => items.value.length >= CHECKLIST_MAX_ITEMS);
+const handles = new Map<string, HTMLElement>();
 
 function update(newItems: ChecklistItem[]) {
 	set(newItems, 0);
 }
 
 function add() {
-	if (newText.value.trim() === '') return;
+	if (newText.value.trim() === '' || full.value) return;
 	update(addItem(items.value, newText.value, genId()));
 	newText.value = '';
 }
@@ -109,6 +129,30 @@ function onEdit(item: ChecklistItem, ev: Event) {
 		return;
 	}
 	update(setItemText(items.value, item.id, input.value));
+}
+
+function setHandle(id: string, el: Element | ComponentPublicInstance | null) {
+	if (el instanceof HTMLElement) handles.set(id, el);
+}
+
+function move(id: string, delta: number) {
+	update(moveItem(items.value, id, delta));
+	// 옮긴 항목에 포커스를 두어 이어서 옮길 수 있게 한다.
+	nextTick(() => handles.get(id)?.focus());
+}
+
+// 끌 수 없는 환경(키보드, 스크린 리더)에서 순서를 바꾸는 메뉴
+function openReorderMenu(item: ChecklistItem) {
+	const index = items.value.findIndex(x => x.id === item.id);
+	os.popupMenu([...(index > 0 ? [{
+		icon: 'ti ti-arrow-up',
+		text: i18n.ts._noteCleanup.up,
+		action: () => move(item.id, -1),
+	}] : []), ...(index < items.value.length - 1 ? [{
+		icon: 'ti ti-arrow-down',
+		text: i18n.ts._noteCleanup.down,
+		action: () => move(item.id, 1),
+	}] : [])], handles.get(item.id));
 }
 
 defineExpose<WidgetComponentExpose>({

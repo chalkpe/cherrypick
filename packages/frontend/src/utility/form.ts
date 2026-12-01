@@ -79,6 +79,7 @@ export interface ObjectFormItem extends FormItemBase {
 export interface ArrayFormItem extends FormItemBase {
 	type: 'array';
 	default?: unknown[] | null;
+	required?: boolean;
 }
 
 export interface ButtonFormItem extends FormItemBase {

@@ -3237,14 +3237,17 @@ _widgets:
   dice: "Dice"
   weather: "Weather"
   raffle: "Random draw"
+  contentNotSaved: "Could not save. Shorten the content or check your browser storage."
   _raffle:
     candidates: "Candidates"
     placeholder: "Enter one per line"
     draw: "Draw"
+    drawCount: "Draw #{n}"
   checklist: "Checklist"
   _checklist:
     addItem: "Add item"
     reorder: "Drag to reorder"
+    maxItems: "You can add up to {n} items"
 _widgetOptions:
   showHeader: "Show header"
   transparent: "Make background transparent"

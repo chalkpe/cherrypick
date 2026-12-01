@@ -9,36 +9,43 @@ import { cleanup, fireEvent, render } from '@testing-library/vue';
 import WidgetChecklist from '@/widgets/WidgetChecklist.vue';
 import WidgetMemo from '@/widgets/WidgetMemo.vue';
 import WidgetRaffle from '@/widgets/WidgetRaffle.vue';
+import MkDraggable from '@/components/MkDraggable.vue';
 import { useWidgetPropsManager } from '@/widgets/widget.js';
 import { i18n } from '@/i18n.js';
+import { store } from '@/store.js';
+import { confetti } from '@/utility/confetti.js';
 import * as os from '@/os.js';
 
-vi.mock('@/store.js', async importOriginal => {
-	const { ref } = await import('vue');
-	const original = await importOriginal<typeof import('@/store.js')>();
-	const r = new Proxy(original.store.r, {
-		get: (target, key) => key === 'memo' ? ref('기존 메모') : Reflect.get(target, key),
-	});
-	return { ...original, store: new Proxy(original.store, { get: (target, key) => key === 'r' ? r : Reflect.get(target, key) }) };
-});
 vi.mock('@/utility/confetti.js', () => ({ confetti: vi.fn() }));
 
-const global = { stubs: { MkContainer: { template: '<div><slot /></div>' } }, directives: { adaptiveBorder: {} } };
+const global = { stubs: { MkContainer: { template: '<div><slot /></div>' }, TransitionGroup: false }, directives: { adaptiveBorder: {} } };
 
 beforeEach(() => {
 	vi.useFakeTimers();
+	store.r.memo.value = '기존 메모';
 });
 
 afterEach(() => {
 	cleanup();
 	vi.useRealTimers();
 	vi.restoreAllMocks();
+	vi.mocked(confetti).mockClear();
 });
 
 function renderMemo(data?: Record<string, unknown>, id = 'w1') {
 	const view = render(WidgetMemo, { props: { widget: data == null ? undefined : { id, data } }, global });
 	const textarea = view.container.querySelector('textarea')!;
 	return { view, textarea };
+}
+
+function renderChecklist(items: { id: string; text: string; done: boolean }[]) {
+	return render(WidgetChecklist, { props: { widget: { id: 'w3', data: { items } } }, global });
+}
+
+const twoItems = () => [{ id: 'i1', text: '우유', done: false }, { id: 'i2', text: '빵', done: false }];
+
+function lastSavedItems(view: ReturnType<typeof render>) {
+	return (view.emitted('updateProps')!.at(-1) as any)[0].items.map((x: any) => `${x.text}:${x.done}`);
 }
 
 describe('스티커 메모', () => {
@@ -77,6 +84,52 @@ describe('스티커 메모', () => {
 		expect(onUpdateProps).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ text: '우유' }));
 	});
 
+	test('입력란에서 포커스가 빠지면 바로 저장한다', async () => {
+		const { view, textarea } = renderMemo({ text: '' });
+		await fireEvent.update(textarea, '우유');
+
+		await fireEvent.blur(textarea);
+
+		expect(view.emitted('updateProps')).toEqual([[expect.objectContaining({ text: '우유' })]]);
+	});
+
+	test('입력란은 20000자까지 받는다', () => {
+		const { textarea } = renderMemo({ text: '' });
+
+		expect(textarea.maxLength).toBe(20000);
+	});
+
+	test('상한을 넘는 내용은 저장하지 않고 입력을 유지한 채 알린다', async () => {
+		const alert = vi.spyOn(os, 'alert').mockResolvedValue(undefined as any);
+		const { view, textarea } = renderMemo({ text: '' });
+
+		await fireEvent.update(textarea, 'a'.repeat(20001));
+		await vi.advanceTimersByTimeAsync(1000);
+
+		expect(view.emitted('updateProps')).toBeUndefined();
+		expect(textarea.value).toHaveLength(20001);
+		expect(alert).toHaveBeenCalledOnce();
+	});
+
+	test('저장 공간이 없으면 저장하지 않고 저장 버튼과 경고를 남기며 한 번만 알린다', async () => {
+		const alert = vi.spyOn(os, 'alert').mockResolvedValue(undefined as any);
+		vi.spyOn(window.localStorage, 'setItem').mockImplementation(() => {
+			throw new DOMException('full', 'QuotaExceededError');
+		});
+		const { view, textarea } = renderMemo({ text: '' });
+
+		await fireEvent.update(textarea, '우유');
+		await vi.advanceTimersByTimeAsync(1000);
+		await fireEvent.update(textarea, '우유 두 개');
+		await vi.advanceTimersByTimeAsync(1000);
+
+		expect(view.emitted('updateProps')).toBeUndefined();
+		expect(textarea.value).toBe('우유 두 개');
+		expect(view.getByRole('button', { name: i18n.ts.save })).toHaveProperty('disabled', false);
+		expect(view.queryByText(i18n.ts._widgets.contentNotSaved)).not.toBeNull();
+		expect(alert).toHaveBeenCalledOnce();
+	});
+
 	test('위젯 데이터가 다시 전달되어도 저장 전 입력과 기본 설정을 유지한다', async () => {
 		const { view, textarea } = renderMemo({ text: '' });
 		await fireEvent.update(textarea, '우유');
@@ -101,23 +154,147 @@ describe('스티커 메모', () => {
 	});
 });
 
-test('후보 목록을 위젯 데이터로 저장한다', async () => {
-	const view = render(WidgetRaffle, { props: { widget: { id: 'w2', data: {} } }, global });
+describe('랜덤 추첨', () => {
+	function renderRaffle(text: string) {
+		return render(WidgetRaffle, { props: { widget: { id: 'w2', data: { text } } }, global });
+	}
 
-	await fireEvent.update(view.getByRole('textbox'), '사과');
-	await vi.advanceTimersByTimeAsync(1000);
+	test('후보 목록을 위젯 데이터로 저장한다', async () => {
+		const view = renderRaffle('');
 
-	expect(view.emitted('updateProps')).toEqual([[expect.objectContaining({ text: '사과' })]]);
+		await fireEvent.update(view.getByRole('textbox'), '사과');
+		await vi.advanceTimersByTimeAsync(1000);
+
+		expect(view.emitted('updateProps')).toEqual([[expect.objectContaining({ text: '사과' })]]);
+	});
+
+	test('입력란에서 포커스가 빠지면 바로 저장한다', async () => {
+		const view = renderRaffle('');
+		await fireEvent.update(view.getByRole('textbox'), '사과');
+
+		await fireEvent.focusOut(view.getByRole('textbox'));
+
+		expect(view.emitted('updateProps')).toEqual([[expect.objectContaining({ text: '사과' })]]);
+	});
+
+	test('입력란은 20000자까지 받는다', () => {
+		const view = renderRaffle('');
+
+		expect((view.getByRole('textbox') as HTMLTextAreaElement).maxLength).toBe(20000);
+	});
+
+	test('같은 후보가 다시 뽑히면 회차가 바뀐 결과를 알린다', async () => {
+		const view = renderRaffle('사과');
+		const button = view.getByTestId('raffle-draw');
+
+		await fireEvent.click(button);
+		const first = view.getByTestId('raffle-result').textContent;
+		await fireEvent.click(button);
+		const second = view.getByTestId('raffle-result').textContent;
+
+		expect(first).toContain('사과');
+		expect(second).toContain('사과');
+		expect(second).not.toBe(first);
+		expect(view.getByTestId('raffle-result').closest('[aria-live="polite"]')?.getAttribute('aria-atomic')).toBe('true');
+	});
+
+	test('폭죽이 끝나기 전에는 다시 터뜨리지 않는다', async () => {
+		const view = renderRaffle('사과');
+		const button = view.getByTestId('raffle-draw');
+
+		await fireEvent.click(button);
+		await fireEvent.click(button);
+		await vi.advanceTimersByTimeAsync(3000);
+		await fireEvent.click(button);
+
+		expect(confetti).toHaveBeenCalledTimes(2);
+	});
 });
 
-test('체크리스트는 조작 즉시 위젯 데이터로 저장한다', async () => {
-	const view = render(WidgetChecklist, { props: { widget: { id: 'w3', data: {} } }, global });
-	const input = view.getByRole('textbox', { name: i18n.ts._widgets._checklist.addItem });
+describe('체크리스트', () => {
+	test('추가한 항목을 바로 저장한다', async () => {
+		const view = renderChecklist([]);
+		const input = view.getByRole('textbox', { name: i18n.ts._widgets._checklist.addItem });
 
-	await fireEvent.update(input, '우유');
-	await fireEvent.submit(input.closest('form')!);
+		await fireEvent.update(input, '우유');
+		await fireEvent.submit(input.closest('form')!);
 
-	expect(view.emitted('updateProps')).toEqual([[expect.objectContaining({ items: [expect.objectContaining({ text: '우유', done: false })] })]]);
+		expect(lastSavedItems(view)).toEqual(['우유:false']);
+	});
+
+	test('체크한 상태를 저장한다', async () => {
+		const view = renderChecklist(twoItems());
+
+		await fireEvent.click(view.getByRole('checkbox', { name: '우유' }));
+
+		expect(lastSavedItems(view)).toEqual(['우유:true', '빵:false']);
+	});
+
+	test('수정한 내용을 저장한다', async () => {
+		const view = renderChecklist(twoItems());
+		const input = view.getByRole('textbox', { name: `${i18n.ts.edit}: 우유` });
+
+		await fireEvent.update(input, '두유');
+		await fireEvent.change(input);
+
+		expect(lastSavedItems(view)).toEqual(['두유:false', '빵:false']);
+	});
+
+	test('삭제한 항목을 빼고 저장한다', async () => {
+		const view = renderChecklist(twoItems());
+
+		await fireEvent.click(view.getByRole('button', { name: `${i18n.ts.remove}: 우유` }));
+
+		expect(lastSavedItems(view)).toEqual(['빵:false']);
+	});
+
+	test('순서 손잡이에서 키보드로 연 메뉴로 항목을 옮긴다', async () => {
+		const popupMenu = vi.spyOn(os, 'popupMenu').mockResolvedValue(undefined);
+		const view = renderChecklist(twoItems());
+		const handle = view.getByRole('button', { name: `${i18n.ts._widgets._checklist.reorder}: 우유` });
+
+		await fireEvent.keyDown(handle, { key: 'Enter' });
+		const items = popupMenu.mock.calls[0][0] as any[];
+		items.find(x => x.text === i18n.ts._noteCleanup.down).action();
+		await nextTick();
+
+		expect(handle.tabIndex).toBe(0);
+		expect(lastSavedItems(view)).toEqual(['빵:false', '우유:false']);
+	});
+
+	test('항목 입력란은 200자까지 받는다', () => {
+		const view = renderChecklist(twoItems());
+
+		expect(view.getAllByRole('textbox').map(x => (x as HTMLInputElement).maxLength)).toEqual([200, 200, 200]);
+	});
+
+	test('항목이 100개이면 더 추가할 수 없다', async () => {
+		const view = renderChecklist(Array.from({ length: 100 }, (_, i) => ({ id: `i${i}`, text: `${i}`, done: false })));
+		const input = view.getByRole('textbox', { name: i18n.ts._widgets._checklist.addItem });
+
+		await fireEvent.update(input, '우유');
+		await fireEvent.submit(input.closest('form')!);
+
+		expect(view.emitted('updateProps')).toBeUndefined();
+	});
+
+	test('항목을 다른 목록의 빈 놓기 영역에 놓아도 옮기지 않는다', async () => {
+		const view = renderChecklist(twoItems());
+		const onUpdate = vi.fn();
+		const target = render(MkDraggable, { props: { 'modelValue': [], 'direction': 'vertical', 'group': 'MkWidgets', 'onUpdate:modelValue': onUpdate } });
+		const data = new Map<string, string>();
+		const dataTransfer = {
+			get types() { return [...data.keys()]; },
+			setData: (type: string, value: string) => data.set(type.toLowerCase(), value),
+			getData: (type: string) => data.get(type.toLowerCase()) ?? '',
+		};
+
+		await fireEvent.dragStart(view.getAllByTitle(i18n.ts._widgets._checklist.reorder)[0], { dataTransfer });
+		await fireEvent.drop(target.container.firstElementChild!.firstElementChild!, { dataTransfer });
+
+		expect(onUpdate).not.toHaveBeenCalled();
+		expect(view.emitted('updateProps')).toBeUndefined();
+	});
 });
 
 test('설정을 저장해도 대화상자를 연 뒤에 바뀐 내용은 되돌리지 않는다', async () => {

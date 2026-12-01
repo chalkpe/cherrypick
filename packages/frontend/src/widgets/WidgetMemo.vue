@@ -9,7 +9,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 	<template #header>{{ i18n.ts._widgets.memo }}</template>
 
 	<div :class="$style.root">
-		<textarea :value="text" :style="`height: ${widgetProps.height}px;`" :class="$style.textarea" :placeholder="i18n.ts.memo" @input="onInput"></textarea>
+		<textarea :value="text" :style="`height: ${widgetProps.height}px;`" :class="$style.textarea" :placeholder="i18n.ts.memo" :maxlength="WIDGET_TEXT_MAX_LENGTH" @input="onInput" @blur="save"></textarea>
+		<MkInfo v-if="failed" warn>{{ i18n.ts._widgets.contentNotSaved }}</MkInfo>
 		<button :class="$style.save" :disabled="!changed" class="_buttonPrimary" @click="save">{{ i18n.ts.save }}</button>
 	</div>
 </MkContainer>
@@ -20,6 +21,8 @@ import { useWidgetPropsManager } from './widget.js';
 import type { WidgetComponentEmits, WidgetComponentExpose, WidgetComponentProps } from './widget.js';
 import type { FormWithDefault, GetFormResultType } from '@/utility/form.js';
 import MkContainer from '@/components/MkContainer.vue';
+import MkInfo from '@/components/MkInfo.vue';
+import { WIDGET_CONTENT_KEYS, WIDGET_TEXT_MAX_LENGTH } from '@/utility/widget-content.js';
 import { store } from '@/store.js';
 import { i18n } from '@/i18n.js';
 import { useWidgetContent } from './use-widget-content.js';
@@ -54,11 +57,14 @@ const { widgetProps, configure } = useWidgetPropsManager(name,
 	widgetPropsDef,
 	props,
 	emit,
-	{ contentKeys: ['text'] },
+	{ contentKeys: [WIDGET_CONTENT_KEYS.memo] },
 );
 
 // 내용이 저장된 적 없는 위젯은 위젯별 저장 이전의 공용 메모를 보여 준다. 새로 추가한 위젯은 빈 문자열로 시작한다.
-const { value: text, changed, set, save } = useWidgetContent('text', widgetProps, props.widget?.id, emit, () => store.r.memo.value ?? '');
+const { value: text, changed, failed, set, save } = useWidgetContent(WIDGET_CONTENT_KEYS.memo, widgetProps, props.widget?.id, emit,
+	() => store.r.memo.value ?? '',
+	value => value.length <= WIDGET_TEXT_MAX_LENGTH,
+);
 
 function onInput(ev: Event) {
 	set((ev.target as HTMLTextAreaElement).value);

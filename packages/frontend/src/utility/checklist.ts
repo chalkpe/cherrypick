@@ -28,3 +28,12 @@ export function setItemDone(items: ChecklistItem[], id: string, done: boolean): 
 export function removeItem(items: ChecklistItem[], id: string): ChecklistItem[] {
 	return items.filter(item => item.id !== id);
 }
+
+export function moveItem(items: ChecklistItem[], id: string, delta: number): ChecklistItem[] {
+	const from = items.findIndex(item => item.id === id);
+	const to = from + delta;
+	if (from === -1 || to < 0 || to >= items.length) return items;
+	const result = [...items];
+	result.splice(to, 0, ...result.splice(from, 1));
+	return result;
+}

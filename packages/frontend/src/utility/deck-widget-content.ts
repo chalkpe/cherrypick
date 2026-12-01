@@ -4,9 +4,7 @@
  */
 
 import { deepEqual } from '@/utility/deep-equal.js';
-
-// 사용자가 쓴 내용을 위젯 데이터에 담는 위젯
-const CONTENT_WIDGETS = ['memo', 'raffle', 'checklist'];
+import { WIDGET_CONTENT_KEYS } from '@/utility/widget-content.js';
 
 type Widget = { id: string; name: string; data: Record<string, any> };
 type Column = { id: string; widgets?: Widget[] };
@@ -28,7 +26,7 @@ export function applyStoredWidgetContent<C extends Column>(columns: C[], profile
 		...column,
 		widgets: column.widgets.map(widget => {
 			const latest = stored.get(`${column.id}/${widget.id}`);
-			if (!CONTENT_WIDGETS.includes(widget.name) || latest == null || deepEqual(widget.data, latest.data)) return widget;
+			if (!Object.hasOwn(WIDGET_CONTENT_KEYS, widget.name) || latest == null || deepEqual(widget.data, latest.data)) return widget;
 			changed = true;
 			return { ...widget, data: latest.data };
 		}),

@@ -79,12 +79,15 @@ const props = withDefaults(defineProps<{
 	canNest?: boolean;
 	// 켜면 끌기 group이 다른 항목은 빈 목록도 받지 않고 놓기 표시선도 그리지 않는다. 중첩 끌기를 쓰는 화면에서만 켠다.
 	strictGroup?: boolean;
+	// 켜면 이 목록의 항목은 group이 다른 목록의 빈 놓기 영역에도 옮겨지지 않는다.
+	confineItems?: boolean;
 }>(), {
 	group: null,
 	manualDragStart: false,
 	withGaps: false,
 	canNest: false,
 	strictGroup: false,
+	confineItems: false,
 });
 
 const emit = defineEmits<{
@@ -98,7 +101,7 @@ const group = props.group ?? instanceId;
 function onDragstart(ev: DragEvent, item: T) {
 	if (ev.dataTransfer == null) return;
 	ev.dataTransfer.effectAllowed = 'move';
-	setDragData(ev, 'MkDraggable', { item, instanceId, group });
+	setDragData(ev, 'MkDraggable', { item, instanceId, group, confined: props.confineItems });
 	draggingGroup = group;
 
 	const target = ev.target as HTMLElement;
@@ -155,7 +158,7 @@ function onDrop(ev: DragEvent, item: T, backward: boolean) {
 function onEmptyDrop(ev: DragEvent) {
 	const dragged = getDragData(ev, 'MkDraggable');
 	// 원래 목록에서 빼기 전에 group을 확인한다. 다르면 요청·예외 없이 무시한다.
-	if (dragged == null || (props.strictGroup && dragged.group !== group)) return;
+	if (dragged == null || ((props.strictGroup || dragged.confined) && dragged.group !== group)) return;
 	dropCallback?.(instanceId);
 
 	emit('update:modelValue', [dragged.item as T]);

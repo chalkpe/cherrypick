@@ -3,8 +3,11 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
-import { computed, onBeforeUnmount, onMounted, shallowRef } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref, shallowRef } from 'vue';
 import { deepClone } from '@/utility/clone.js';
+import { hasRoomForWidgetContent } from '@/utility/widget-content.js';
+import { i18n } from '@/i18n.js';
+import * as os from '@/os.js';
 
 // 위젯 설정 대화상자의 미리보기가 쓰는 ID
 const PREVIEW_ID = '__PREVIEW__';
@@ -19,6 +22,7 @@ export function useWidgetContent<P extends Record<string, unknown>, K extends ke
 	widgetId: string | undefined,
 	emit: (ev: 'updateProps', props: P) => void,
 	fallback: () => NonNullable<P[K]>,
+	fits: (value: NonNullable<P[K]>) => boolean,
 ) {
 	const persistable = widgetId != null && widgetId !== PREVIEW_ID;
 
@@ -26,6 +30,8 @@ export function useWidgetContent<P extends Record<string, unknown>, K extends ke
 	const draft = shallowRef<NonNullable<P[K]> | null>(null);
 	const value = computed<NonNullable<P[K]>>(() => draft.value ?? widgetProps[key] ?? fallback());
 	const changed = computed(() => draft.value != null);
+	// 마지막 저장 시도가 실패했는지. 저장 전 입력은 그대로 둔다.
+	const failed = ref(false);
 	let timeoutId: number | null = null;
 
 	function clearTimer() {
@@ -36,6 +42,13 @@ export function useWidgetContent<P extends Record<string, unknown>, K extends ke
 	function save() {
 		clearTimer();
 		if (draft.value == null || !persistable) return;
+		if (!fits(draft.value) || !hasRoomForWidgetContent(widgetProps[key], draft.value)) {
+			// 입력할 때마다 창이 뜨지 않도록 처음 실패했을 때만 알린다.
+			if (!failed.value) os.alert({ type: 'error', text: i18n.ts._widgets.contentNotSaved });
+			failed.value = true;
+			return;
+		}
+		failed.value = false;
 		widgetProps[key] = draft.value;
 		draft.value = null;
 		emit('updateProps', deepClone(widgetProps) as P);
@@ -67,5 +80,5 @@ export function useWidgetContent<P extends Record<string, unknown>, K extends ke
 		window.document.removeEventListener('visibilitychange', onVisibilityChange);
 	});
 
-	return { value, changed, set, save };
+	return { value, changed, failed, set, save };
 }

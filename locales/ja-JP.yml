@@ -3307,14 +3307,17 @@ _widgets:
   dice: "サイコロ"
   weather: "天気"
   raffle: "ランダム抽選"
+  contentNotSaved: "保存できませんでした。内容を短くするか、ブラウザの保存容量を確認してください。"
   _raffle:
     candidates: "候補リスト"
     placeholder: "1行に1つずつ入力してください"
     draw: "抽選する"
+    drawCount: "{n}回目の抽選"
   checklist: "チェックリスト"
   _checklist:
     addItem: "項目を追加"
     reorder: "ドラッグして並べ替え"
+    maxItems: "項目は{n}個まで追加できます"
 
 _widgetOptions:
   showHeader: "ヘッダーを表示"
