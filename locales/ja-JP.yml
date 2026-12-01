@@ -3306,6 +3306,15 @@ _widgets:
   search: "検索"
   dice: "サイコロ"
   weather: "天気"
+  raffle: "ランダム抽選"
+  _raffle:
+    candidates: "候補リスト"
+    placeholder: "1行に1つずつ入力してください"
+    draw: "抽選する"
+  checklist: "チェックリスト"
+  _checklist:
+    addItem: "項目を追加"
+    reorder: "ドラッグして並べ替え"
 
 _widgetOptions:
   showHeader: "ヘッダーを表示"

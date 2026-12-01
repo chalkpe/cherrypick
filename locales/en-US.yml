@@ -3236,6 +3236,15 @@ _widgets:
   search: "Search"
   dice: "Dice"
   weather: "Weather"
+  raffle: "Random draw"
+  _raffle:
+    candidates: "Candidates"
+    placeholder: "Enter one per line"
+    draw: "Draw"
+  checklist: "Checklist"
+  _checklist:
+    addItem: "Add item"
+    reorder: "Drag to reorder"
 _widgetOptions:
   showHeader: "Show header"
   transparent: "Make background transparent"

@@ -12648,6 +12648,38 @@ export interface Locale extends ILocale {
          * 天気
          */
         "weather": string;
+        /**
+         * ランダム抽選
+         */
+        "raffle": string;
+        "_raffle": {
+            /**
+             * 候補リスト
+             */
+            "candidates": string;
+            /**
+             * 1行に1つずつ入力してください
+             */
+            "placeholder": string;
+            /**
+             * 抽選する
+             */
+            "draw": string;
+        };
+        /**
+         * チェックリスト
+         */
+        "checklist": string;
+        "_checklist": {
+            /**
+             * 項目を追加
+             */
+            "addItem": string;
+            /**
+             * ドラッグして並べ替え
+             */
+            "reorder": string;
+        };
     };
     "_widgetOptions": {
         /**

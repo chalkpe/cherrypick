@@ -106,7 +106,8 @@ function addWidget() {
 	emit('addWidget', {
 		name: widgetAdderSelected.value,
 		id: genId(),
-		data: {},
+		// 새 스티커 메모는 이전의 공용 메모를 이어받지 않는다.
+		data: widgetAdderSelected.value === 'memo' ? { ownMemo: true } : {},
 	});
 
 	widgetAdderSelected.value = null;

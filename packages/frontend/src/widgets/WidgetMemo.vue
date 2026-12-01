@@ -9,20 +9,21 @@ SPDX-License-Identifier: AGPL-3.0-only
 	<template #header>{{ i18n.ts._widgets.memo }}</template>
 
 	<div :class="$style.root">
-		<textarea v-model="text" :style="`height: ${widgetProps.height}px;`" :class="$style.textarea" :placeholder="i18n.ts.memo" @input="onChange"></textarea>
-		<button :class="$style.save" :disabled="!changed" class="_buttonPrimary" @click="saveMemo">{{ i18n.ts.save }}</button>
+		<textarea :value="text" :style="`height: ${widgetProps.height}px;`" :class="$style.textarea" :placeholder="i18n.ts.memo" @input="onInput"></textarea>
+		<button :class="$style.save" :disabled="!changed" class="_buttonPrimary" @click="save">{{ i18n.ts.save }}</button>
 	</div>
 </MkContainer>
 </template>
 
 <script lang="ts" setup>
-import { ref, watch } from 'vue';
 import { useWidgetPropsManager } from './widget.js';
 import type { WidgetComponentEmits, WidgetComponentExpose, WidgetComponentProps } from './widget.js';
 import type { FormWithDefault, GetFormResultType } from '@/utility/form.js';
 import MkContainer from '@/components/MkContainer.vue';
 import { store } from '@/store.js';
 import { i18n } from '@/i18n.js';
+import { useWidgetData } from './use-widget-data.js';
+import { resolveMemo } from '@/utility/widget-memo.js';
 
 const name = 'memo';
 
@@ -50,24 +51,13 @@ const { widgetProps, configure } = useWidgetPropsManager(name,
 	emit,
 );
 
-const text = ref<string | null>(store.s.memo);
-const changed = ref(false);
-let timeoutId: number | null = null;
-
-const saveMemo = () => {
-	store.set('memo', text.value);
-	changed.value = false;
-};
-
-const onChange = () => {
-	changed.value = true;
-	if (timeoutId != null) window.clearTimeout(timeoutId);
-	timeoutId = window.setTimeout(saveMemo, 1000);
-};
-
-watch(() => store.r.memo, newText => {
-	text.value = newText.value;
+const { value: text, changed, set, save } = useWidgetData('widgetMemos', props.widget?.id, '', id => {
+	return resolveMemo(store.r.widgetMemos.value, id, props.widget?.data, store.r.memo.value);
 });
+
+function onInput(ev: Event) {
+	set((ev.target as HTMLTextAreaElement).value);
+}
 
 defineExpose<WidgetComponentExpose>({
 	name,

@@ -10,6 +10,7 @@ import darkTheme from '@@/themes/d-cherrypick.json5';
 import { prefersReducedMotion } from '@@/js/config.js';
 import { hemisphere } from '@@/js/intl-const.js';
 import type { DeviceKind } from '@/utility/device-kind.js';
+import type { ChecklistItem } from '@/utility/checklist.js';
 import type { Plugin } from '@/plugin.js';
 import type { TIPS } from '@/tips.js';
 import { miLocalStorage } from '@/local-storage.js';
@@ -36,6 +37,19 @@ export const store = markRaw(new Pizzax('base', {
 	memo: {
 		where: 'account',
 		default: null as string | null,
+	},
+	// 아래 셋은 위젯 ID별 내용이다. memo는 위젯별 저장 이전의 공용 메모로 남겨 둔다.
+	widgetMemos: {
+		where: 'account',
+		default: {} as Partial<Record<string, string>>,
+	},
+	widgetRaffles: {
+		where: 'account',
+		default: {} as Partial<Record<string, string>>,
+	},
+	widgetChecklists: {
+		where: 'account',
+		default: {} as Partial<Record<string, ChecklistItem[]>>,
 	},
 	reactionAcceptance: {
 		where: 'account',
