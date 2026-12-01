@@ -11,7 +11,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<template #caption>{{ i18n.ts._wordMute.muteWordsDescription }}<br>{{ i18n.ts._wordMute.muteWordsDescription2 }}</template>
 		</MkTextarea>
 	</div>
-	<MkButton primary inline :disabled="!changed" @click="save()"><i class="ti ti-device-floppy"></i> {{ i18n.ts.save }}</MkButton>
+	<MkButton primary inline :disabled="!changed || saving" @click="onSaveClick()"><i class="ti ti-device-floppy"></i> {{ i18n.ts.save }}</MkButton>
 </div>
 </template>
 
@@ -24,10 +24,8 @@ import { i18n } from '@/i18n.js';
 
 const props = defineProps<{
 	muted: (string[] | string)[];
-}>();
-
-const emit = defineEmits<{
-	(ev: 'save', value: (string[] | string)[]): void;
+	// 저장에 성공하면 서버가 응답한 목록을 돌려주고, 실패하면 거부한다.
+	save: (value: (string[] | string)[]) => Promise<(string[] | string)[]>;
 }>();
 
 const render = (mutedWords: (string | string[])[]) => mutedWords.map(x => {
@@ -40,12 +38,14 @@ const render = (mutedWords: (string | string[])[]) => mutedWords.map(x => {
 
 const mutedWords = ref(render(props.muted));
 const changed = ref(false);
+const saving = ref(false);
 
+// 저장 후 입력칸을 다시 채운 뒤에 changed를 되돌릴 수 있도록 동기로 감시한다.
 watch(mutedWords, () => {
 	changed.value = true;
-});
+}, { flush: 'sync' });
 
-async function save() {
+async function onSaveClick() {
 	const parseMutes = (mutes: string) => {
 		// split into lines, remove empty lines and unnecessary whitespace
 		let lines = mutes.trim().split('\n').map(line => line.trim()).filter(line => line !== '') as (string | string[])[];
@@ -85,8 +85,14 @@ async function save() {
 		return;
 	}
 
-	emit('save', parsed);
-
-	changed.value = false;
+	saving.value = true;
+	try {
+		mutedWords.value = render(await props.save(parsed));
+		changed.value = false;
+	} catch {
+		// 오류 대화상자는 저장 함수에서 이미 띄운다.
+	} finally {
+		saving.value = false;
+	}
 }
 </script>

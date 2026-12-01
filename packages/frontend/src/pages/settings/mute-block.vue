@@ -29,7 +29,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 							<MkSwitch v-model="showSoftWordMutedWord">{{ i18n.ts.showMutedWord }}</MkSwitch>
 						</SearchMarker>
 
-						<XWordMute :muted="$i.mutedWords" @save="saveMutedWords"/>
+						<XWordMute :muted="$i.mutedWords" :save="saveMutedWords"/>
 					</div>
 				</MkFolder>
 			</SearchMarker>
@@ -44,7 +44,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 					<div class="_gaps_m">
 						<MkInfo>{{ i18n.ts.hardWordMuteDescription }}</MkInfo>
-						<XWordMute :muted="$i.hardMutedWords" @save="saveHardMutedWords"/>
+						<XWordMute :muted="$i.hardMutedWords" :save="saveHardMutedWords"/>
 					</div>
 				</MkFolder>
 			</SearchMarker>
@@ -191,6 +191,7 @@ import MkUserCardMini from '@/components/MkUserCardMini.vue';
 import * as os from '@/os.js';
 import { instance } from '@/instance.js';
 import { ensureSignin } from '@/i.js';
+import { updateCurrentAccount } from '@/accounts.js';
 import MkInfo from '@/components/MkInfo.vue';
 import MkFolder from '@/components/MkFolder.vue';
 import MkSwitch from '@/components/MkSwitch.vue';
@@ -284,11 +285,15 @@ async function toggleBlockItem(item: { id: string }) {
 }
 
 async function saveMutedWords(mutedWords: (string | string[])[]) {
-	await os.apiWithDialog('i/update', { mutedWords });
+	const res = await os.apiWithDialog('i/update', { mutedWords });
+	updateCurrentAccount({ mutedWords: res.mutedWords });
+	return res.mutedWords;
 }
 
 async function saveHardMutedWords(hardMutedWords: (string | string[])[]) {
-	await os.apiWithDialog('i/update', { hardMutedWords });
+	const res = await os.apiWithDialog('i/update', { hardMutedWords });
+	updateCurrentAccount({ hardMutedWords: res.hardMutedWords });
+	return res.hardMutedWords;
 }
 
 const headerActions = computed(() => []);
