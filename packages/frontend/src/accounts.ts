@@ -154,6 +154,7 @@ export function updateCurrentAccount(accountData: Partial<Misskey.entities.MeDet
 	miLocalStorage.setItem('account', JSON.stringify($i));
 }
 
+/** 최신 계정 정보로 바꿨을 때만 true를 돌려준다 */
 export async function refreshCurrentAccount(options?: { protectChatUnread?: boolean; rejectOnFailure?: boolean }) {
 	if (!$i) return;
 	const me = $i;
@@ -167,6 +168,7 @@ export async function refreshCurrentAccount(options?: { protectChatUnread?: bool
 			account.hasUnreadChatNotifications = me.hasUnreadChatNotifications;
 		}
 		replaceCurrentAccountData(account);
+		return true;
 	}).catch(reason => {
 		if (reason === isAccountDeleted) {
 			removeAccount(host, me.id);
