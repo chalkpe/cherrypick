@@ -3,9 +3,8 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
-import { computed, onBeforeUnmount, onMounted, ref, shallowRef } from 'vue';
+import { computed, onBeforeUnmount, onMounted, shallowRef } from 'vue';
 import { deepClone } from '@/utility/clone.js';
-import * as os from '@/os.js';
 
 // 위젯 설정 대화상자의 미리보기가 쓰는 ID
 const PREVIEW_ID = '__PREVIEW__';
@@ -34,7 +33,6 @@ export function useWidgetContent<P extends Record<string, unknown>, K extends ke
 	const changed = computed(() => draft.value != null);
 	// 화면에 보이는 내용을 저장할 수 없는 이유
 	const warning = computed(() => options.validate(value.value));
-	let alerted = false;
 	let timeoutId: number | null = null;
 
 	function clearTimer() {
@@ -44,14 +42,8 @@ export function useWidgetContent<P extends Record<string, unknown>, K extends ke
 
 	function save() {
 		clearTimer();
-		if (draft.value == null || !persistable) return;
-		if (warning.value != null) {
-			// 입력할 때마다 창이 뜨지 않도록 처음 실패했을 때만 알린다. 저장 전 입력은 그대로 둔다.
-			if (!alerted) os.alert({ type: 'error', text: warning.value });
-			alerted = true;
-			return;
-		}
-		alerted = false;
+		// 저장할 수 없는 내용이면 위젯 안 안내만 두고 입력은 그대로 둔다.
+		if (draft.value == null || !persistable || warning.value != null) return;
 		widgetProps[key] = draft.value;
 		draft.value = null;
 		emit('updateProps', deepClone(widgetProps) as P);

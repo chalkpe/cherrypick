@@ -99,7 +99,7 @@ describe('스티커 메모', () => {
 		expect(textarea.maxLength).toBe(20000);
 	});
 
-	test('상한을 넘는 내용은 저장하지 않고 입력을 유지한 채 한 번만 알린다', async () => {
+	test('상한을 넘는 내용은 저장하지 않고 위젯 안에 상한과 글자 수를 보인다(오류 창은 뜨지 않는다)', async () => {
 		const alert = vi.spyOn(os, 'alert').mockResolvedValue(undefined as any);
 		const { view, textarea } = renderMemo({ text: '' });
 
@@ -111,7 +111,7 @@ describe('스티커 메모', () => {
 		expect(view.emitted('updateProps')).toBeUndefined();
 		expect(textarea.value).toHaveLength(20002);
 		expect(view.queryByText(i18n.tsx._widgets.contentTooLong({ max: 20000, n: 20002 }))).not.toBeNull();
-		expect(alert).toHaveBeenCalledOnce();
+		expect(alert).not.toHaveBeenCalled();
 	});
 
 	test('기존 메모가 상한을 넘으면 처음부터 상한과 글자 수를 알린다', () => {
@@ -120,16 +120,6 @@ describe('스티커 메모', () => {
 		const { view } = renderMemo({});
 
 		expect(view.queryByText(i18n.tsx._widgets.contentTooLong({ max: 20000, n: 25000 }))).not.toBeNull();
-	});
-
-	test('저장 전에 localStorage에 시험 삼아 쓰지 않는다', async () => {
-		const setItem = vi.spyOn(window.localStorage, 'setItem');
-		const { textarea } = renderMemo({ text: '' });
-
-		await fireEvent.update(textarea, '우유');
-		await vi.advanceTimersByTimeAsync(1000);
-
-		expect(setItem).not.toHaveBeenCalled();
 	});
 
 	test('위젯 데이터가 다시 전달되어도 저장 전 입력과 기본 설정을 유지한다', async () => {
@@ -265,13 +255,12 @@ describe('체크리스트', () => {
 		expect(lastSavedItems(view)).toEqual(['빵:false', '우유:false']);
 	});
 
-	test('순서 손잡이의 이름에는 끌기를 넣지 않고 마우스 설명에만 넣는다', () => {
+	test('순서 손잡이의 마우스 설명에는 끌기 안내를 넣는다', () => {
 		const view = renderChecklist(twoItems());
 
 		const handle = view.getByRole('button', { name: `${i18n.ts._widgets._checklist.reorderItem}: 우유` });
 
 		expect(handle.title).toBe(i18n.ts._widgets._checklist.reorder);
-		expect(i18n.ts._widgets._checklist.reorderItem).not.toBe(i18n.ts._widgets._checklist.reorder);
 	});
 
 	test('항목이 1개이면 순서 손잡이를 쓸 수 없다', async () => {

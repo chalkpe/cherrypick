@@ -66,6 +66,7 @@ import { useWidgetPropsManager } from './widget.js';
 import { useWidgetContent } from './use-widget-content.js';
 import type { WidgetComponentEmits, WidgetComponentExpose, WidgetComponentProps } from './widget.js';
 import type { FormWithDefault, GetFormResultType } from '@/utility/form.js';
+import type { ChecklistItem } from '@/utility/checklist.js';
 import MkContainer from '@/components/MkContainer.vue';
 import MkInfo from '@/components/MkInfo.vue';
 import * as os from '@/os.js';
@@ -74,7 +75,6 @@ import { i18n } from '@/i18n.js';
 import MkButton from '@/components/MkButton.vue';
 import MkDraggable from '@/components/MkDraggable.vue';
 import { addItem, moveItem, removeItem, setItemDone, setItemText } from '@/utility/checklist.js';
-import type { ChecklistItem } from '@/utility/checklist.js';
 import { genId } from '@/utility/id.js';
 
 const name = 'checklist';
