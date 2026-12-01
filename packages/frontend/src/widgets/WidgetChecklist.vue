@@ -45,13 +45,27 @@ SPDX-License-Identifier: AGPL-3.0-only
 						:aria-label="item.text"
 						@click="update(setItemDone(items, item.id, !item.done))"
 					><i :class="item.done ? 'ti ti-square-check' : 'ti ti-square'"></i></button>
-					<input :class="$style.text" type="text" :value="item.text" :maxlength="CHECKLIST_ITEM_MAX_LENGTH" :aria-label="`${i18n.ts.edit}: ${item.text}`" @change="onEdit(item, $event)" @dragstart.stop.prevent>
+					<!-- 입력란의 높이는 같은 내용을 담은 data-value가 정해, 폭이 바뀌어도 전체가 보인다 -->
+					<div :class="$style.textWrap" :data-value="item.text">
+						<textarea
+							:class="$style.text"
+							rows="1"
+							:value="item.text"
+							:maxlength="CHECKLIST_ITEM_MAX_LENGTH"
+							:aria-label="`${i18n.ts.edit}: ${item.text}`"
+							@beforeinput="preventLineBreak"
+							@input="onItemInput"
+							@keydown.enter="onItemEnter(item, $event)"
+							@change="onEdit(item, $event)"
+							@dragstart.stop.prevent
+						></textarea>
+					</div>
 					<button class="_button" :class="$style.remove" :aria-label="`${i18n.ts.remove}: ${item.text}`" @click="update(removeItem(items, item.id))"><i class="ti ti-x"></i></button>
 				</div>
 			</template>
 		</MkDraggable>
 		<form :class="$style.adder" @submit.prevent="add">
-			<input v-model="newText" :class="$style.text" type="text" :placeholder="i18n.ts._widgets._checklist.addItem" :maxlength="CHECKLIST_ITEM_MAX_LENGTH" :aria-label="i18n.ts._widgets._checklist.addItem">
+			<input v-model="newText" :class="$style.newText" type="text" :placeholder="i18n.ts._widgets._checklist.addItem" :maxlength="CHECKLIST_ITEM_MAX_LENGTH" :aria-label="i18n.ts._widgets._checklist.addItem">
 			<MkButton small primary type="submit" :disabled="newText.trim() === '' || full" :aria-label="i18n.ts.add"><i class="ti ti-plus"></i></MkButton>
 		</form>
 		<MkInfo v-if="full && warning == null">{{ i18n.tsx._widgets._checklist.maxItems({ n: CHECKLIST_MAX_ITEMS }) }}</MkInfo>
@@ -126,14 +140,40 @@ function add() {
 	newText.value = '';
 }
 
-function onEdit(item: ChecklistItem, ev: Event) {
-	const input = ev.target as HTMLInputElement;
-	if (input.value.trim() === '') {
-		// 비운 채로 두면 원래 내용으로 되돌린다. 삭제는 삭제 버튼으로 한다.
-		input.value = item.text;
-		return;
+function syncHeight(field: HTMLTextAreaElement) {
+	if (field.parentElement != null) field.parentElement.dataset.value = field.value;
+}
+
+// 항목은 한 줄의 글이다. 화면에서만 여러 줄로 보인다.
+function preventLineBreak(ev: InputEvent) {
+	if (ev.inputType === 'insertLineBreak' || ev.inputType === 'insertParagraph') ev.preventDefault();
+}
+
+function onItemInput(ev: Event) {
+	const field = ev.target as HTMLTextAreaElement;
+	if (field.value.includes('\n')) {
+		// 붙여넣은 줄바꿈은 공백으로 바꾼다. 글자 수가 같으므로 커서는 그 자리에 둔다.
+		const { selectionStart, selectionEnd } = field;
+		field.value = field.value.replaceAll('\n', ' ');
+		field.setSelectionRange(selectionStart, selectionEnd);
 	}
-	update(setItemText(items.value, item.id, input.value));
+	syncHeight(field);
+}
+
+function onItemEnter(item: ChecklistItem, ev: KeyboardEvent) {
+	// 글자를 조합하는 중의 Enter는 입력기가 처리한다.
+	if (ev.isComposing || ev.keyCode === 229) return;
+	ev.preventDefault();
+	onEdit(item, ev);
+}
+
+function onEdit(item: ChecklistItem, ev: Event) {
+	const field = ev.target as HTMLTextAreaElement;
+	// 비운 채로 두면 원래 내용으로 되돌린다. 삭제는 삭제 버튼으로 한다.
+	const text = field.value.trim() || item.text;
+	field.value = text;
+	syncHeight(field);
+	if (text !== item.text) update(setItemText(items.value, item.id, text));
 }
 
 function move(id: string, delta: number, handle: HTMLElement) {
@@ -172,7 +212,9 @@ defineExpose<WidgetComponentExpose>({
 
 .item {
 	display: flex;
-	align-items: center;
+	// 여러 줄인 항목에서도 버튼은 첫 줄에 맞춘다.
+	align-items: flex-start;
+	line-height: 1.5rem;
 }
 
 .handle,
@@ -198,21 +240,64 @@ defineExpose<WidgetComponentExpose>({
 	opacity: 0.5;
 }
 
-.text {
+.textWrap {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	flex: 1;
+	min-width: 0;
+	font-size: 0.9em;
+
+	// 보이지 않는 사본이 줄 수만큼 칸의 높이를 만들고, 입력란이 그 칸을 채운다.
+	&::after {
+		content: attr(data-value) ' ';
+		visibility: hidden;
+	}
+
+	> .text,
+	&::after {
+		grid-area: 1 / 1;
+		box-sizing: border-box;
+		min-width: 0;
+		// 위아래 여백과 줄 높이를 더한 첫 줄의 가운데가 버튼의 가운데와 같다.
+		padding: 8px 4px 7px;
+		border: none;
+		border-bottom: solid 1px transparent;
+		font: inherit;
+		line-height: 1.5rem;
+		letter-spacing: normal;
+		white-space: pre-wrap;
+		overflow-wrap: anywhere;
+	}
+
+	> .text {
+		display: block;
+		width: 100%;
+		margin: 0;
+		overflow: hidden;
+		resize: none;
+		border-radius: 0;
+
+		&:focus {
+			border-bottom-color: var(--MI_THEME-accent);
+		}
+	}
+}
+
+.text,
+.newText {
+	color: var(--MI_THEME-fg);
+	background: transparent;
+	outline: none;
+}
+
+.newText {
 	flex: 1;
 	min-width: 0;
 	padding: 6px 4px;
-	color: var(--MI_THEME-fg);
-	background: transparent;
 	border: none;
-	border-bottom: solid 1px transparent;
+	border-bottom: solid 1px var(--MI_THEME-divider);
 	font: inherit;
 	font-size: 0.9em;
-	outline: none;
-
-	&:focus {
-		border-bottom-color: var(--MI_THEME-accent);
-	}
 }
 
 .done {
@@ -231,9 +316,5 @@ defineExpose<WidgetComponentExpose>({
 	align-items: center;
 	gap: 6px;
 	padding: 4px 6px 0;
-
-	> .text {
-		border-bottom-color: var(--MI_THEME-divider);
-	}
 }
 </style>

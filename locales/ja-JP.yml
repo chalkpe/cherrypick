@@ -3308,6 +3308,7 @@ _widgets:
   weather: "天気"
   raffle: "ランダム抽選"
   contentTooLong: "保存できるのは{max}文字までです。現在{n}文字です。"
+  removeWithContentConfirm: "「{x}」ウィジェットを削除しますか？書いた内容も一緒に削除されます。"
   _raffle:
     candidates: "候補リスト"
     placeholder: "1行に1つずつ入力してください"

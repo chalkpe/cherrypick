@@ -15,3 +15,11 @@ export const WIDGET_CONTENT_KEYS = {
 export const WIDGET_TEXT_MAX_LENGTH = 20000;
 export const CHECKLIST_MAX_ITEMS = 100;
 export const CHECKLIST_ITEM_MAX_LENGTH = 200;
+
+// 위젯을 지우면 함께 사라지는 내용이 있는지. 내용이 저장된 적 없는 메모가 보여 주는 공용 메모는 남으므로 해당하지 않는다.
+export function hasWidgetContent(widget: { name: string; data: Record<string, unknown> }): boolean {
+	if (!Object.hasOwn(WIDGET_CONTENT_KEYS, widget.name)) return false;
+	const content = widget.data[WIDGET_CONTENT_KEYS[widget.name as keyof typeof WIDGET_CONTENT_KEYS]];
+	if (typeof content === 'string') return content.trim() !== '';
+	return Array.isArray(content) && content.length > 0;
+}

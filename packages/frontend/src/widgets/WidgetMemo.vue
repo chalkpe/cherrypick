@@ -11,7 +11,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 	<div :class="$style.root">
 		<textarea :value="text" :style="`height: ${widgetProps.height}px;`" :class="$style.textarea" :placeholder="i18n.ts.memo" :maxlength="WIDGET_TEXT_MAX_LENGTH" @input="onInput" @blur="save"></textarea>
 		<MkInfo v-if="warning != null" warn>{{ warning }}</MkInfo>
-		<button :class="$style.save" :disabled="!changed" class="_buttonPrimary" @click="save">{{ i18n.ts.save }}</button>
+		<button :class="$style.save" :disabled="!changed || warning != null" class="_buttonPrimary" @click="save">{{ i18n.ts.save }}</button>
 	</div>
 </MkContainer>
 </template>

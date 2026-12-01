@@ -3238,6 +3238,7 @@ _widgets:
   weather: "Weather"
   raffle: "Random draw"
   contentTooLong: "Only up to {max} characters can be saved. It is currently {n}."
+  removeWithContentConfirm: "Delete the \"{x}\" widget? Its content will be deleted as well."
   _raffle:
     candidates: "Candidates"
     placeholder: "Enter one per line"

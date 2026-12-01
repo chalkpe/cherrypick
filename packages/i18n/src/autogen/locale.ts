@@ -12656,6 +12656,10 @@ export interface Locale extends ILocale {
          * 保存できるのは{max}文字までです。現在{n}文字です。
          */
         "contentTooLong": ParameterizedString<"max" | "n">;
+        /**
+         * 「{x}」ウィジェットを削除しますか？書いた内容も一緒に削除されます。
+         */
+        "removeWithContentConfirm": ParameterizedString<"x">;
         "_raffle": {
             /**
              * 候補リスト

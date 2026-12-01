@@ -114,6 +114,18 @@ describe('스티커 메모', () => {
 		expect(alert).not.toHaveBeenCalled();
 	});
 
+	test('상한을 넘는 내용이면 저장 버튼을 끈다', async () => {
+		const { view, textarea } = renderMemo({ text: '' });
+		const button = view.getByRole('button', { name: i18n.ts.save }) as HTMLButtonElement;
+
+		await fireEvent.update(textarea, 'a'.repeat(20001));
+		const over = button.disabled;
+		await fireEvent.update(textarea, 'a'.repeat(20000));
+
+		expect(over).toBe(true);
+		expect(button.disabled).toBe(false);
+	});
+
 	test('기존 메모가 상한을 넘으면 처음부터 상한과 글자 수를 알린다', () => {
 		store.r.memo.value = 'a'.repeat(25000);
 
@@ -286,6 +298,97 @@ describe('체크리스트', () => {
 		const view = renderChecklist(twoItems());
 
 		expect(view.getAllByRole('textbox').map(x => (x as HTMLInputElement).maxLength)).toEqual([200, 200, 200]);
+	});
+
+	function itemField(view: ReturnType<typeof render>, text = '우유') {
+		return view.getByRole('textbox', { name: `${i18n.ts.edit}: ${text}` }) as HTMLTextAreaElement;
+	}
+
+	// 줄바꿈되는 입력란의 높이는 같은 내용을 담은 부모의 data-value가 정한다.
+	const sizingText = (field: HTMLElement) => field.parentElement!.dataset.value;
+
+	test('항목 내용은 여러 줄로 보일 수 있는 입력란에 담는다', () => {
+		const view = renderChecklist(twoItems());
+
+		const field = itemField(view);
+
+		expect(field.tagName).toBe('TEXTAREA');
+		expect(field.getAttribute('rows')).toBe('1');
+		expect(sizingText(field)).toBe('우유');
+	});
+
+	test('입력하는 동안 입력란의 높이 기준을 함께 바꾼다', async () => {
+		const view = renderChecklist(twoItems());
+		const field = itemField(view);
+
+		await fireEvent.update(field, '저지방 우유');
+
+		expect(sizingText(field)).toBe('저지방 우유');
+	});
+
+	test('붙여넣은 줄바꿈은 공백으로 바꾸고 커서 위치를 유지한다', async () => {
+		const view = renderChecklist(twoItems());
+		const field = itemField(view);
+		field.focus();
+		field.value = '두유\n한 팩\n우유';
+		field.setSelectionRange(6, 6);
+
+		await fireEvent.input(field);
+
+		expect(field.value).toBe('두유 한 팩 우유');
+		expect(field.selectionStart).toBe(6);
+		expect(sizingText(field)).toBe('두유 한 팩 우유');
+	});
+
+	test('Enter는 줄을 바꾸지 않고 편집한 내용을 저장하며 포커스를 둔다', async () => {
+		const view = renderChecklist(twoItems());
+		const field = itemField(view);
+		field.focus();
+		await fireEvent.update(field, '두유');
+
+		const enter = new KeyboardEvent('keydown', { key: 'Enter', cancelable: true });
+		field.dispatchEvent(enter);
+		await nextTick();
+		await fireEvent.change(field);
+
+		expect(enter.defaultPrevented).toBe(true);
+		expect(lastSavedItems(view)).toEqual(['두유:false', '빵:false']);
+		expect(view.emitted('updateProps')).toHaveLength(1);
+		expect(document.activeElement).toBe(field);
+	});
+
+	test('조합 중인 Enter로는 저장하지 않는다', async () => {
+		const view = renderChecklist(twoItems());
+		const field = itemField(view);
+		await fireEvent.update(field, '두유');
+
+		await fireEvent.keyDown(field, { key: 'Enter', isComposing: true });
+
+		expect(view.emitted('updateProps')).toBeUndefined();
+	});
+
+	test('줄바꿈 입력은 막는다', () => {
+		const view = renderChecklist(twoItems());
+		const event = new InputEvent('beforeinput', { inputType: 'insertLineBreak', cancelable: true });
+
+		itemField(view).dispatchEvent(event);
+
+		expect(event.defaultPrevented).toBe(true);
+	});
+
+	test.each([
+		['비우면 원래 내용으로 되돌린다', '  ', '우유'],
+		['앞뒤 공백만 더하면 저장하지 않고 공백을 뺀다', ' 우유 ', '우유'],
+	])('항목을 %s', async (_, input, expected) => {
+		const view = renderChecklist(twoItems());
+		const field = itemField(view);
+
+		await fireEvent.update(field, input);
+		await fireEvent.change(field);
+
+		expect(field.value).toBe(expected);
+		expect(sizingText(field)).toBe(expected);
+		expect(view.emitted('updateProps')).toBeUndefined();
 	});
 
 	test('항목이 100개이면 더 추가할 수 없다', async () => {

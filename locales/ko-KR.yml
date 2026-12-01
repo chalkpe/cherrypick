@@ -3243,6 +3243,7 @@ _widgets:
   weather: "날씨"
   raffle: "랜덤 추첨"
   contentTooLong: "{max}자까지 저장할 수 있어요. 지금은 {n}자예요."
+  removeWithContentConfirm: "\"{x}\" 위젯을 삭제할까요? 작성한 내용도 함께 지워져요."
   _raffle:
     candidates: "후보 목록"
     placeholder: "한 줄에 하나씩 입력해 주세요"
@@ -3257,7 +3258,7 @@ _widgets:
     moveDown: "아래로 이동"
     maxItems: "항목은 {n}개까지 추가할 수 있어요"
 _widgetOptions:
-  showHeader: "해더를 표시"
+  showHeader: "헤더를 표시"
   transparent: "배경을 투명하게 설정"
   height: "높이"
   _button:
@@ -3919,7 +3920,7 @@ _customEmojisManager:
       confirmUploadEmojisDescription: "끌어서 놓은 {count}개의 파일을 드라이브에 업로드하려고 해요. 계속할까요?"
 _embedCodeGen:
   title: "임베디드 코드 사용자화"
-  header: "해더를 표시"
+  header: "헤더를 표시"
   autoload: "자동으로 다음 코드를 실행 (비권장)"
   maxHeight: "최대 높이"
   maxHeightDescription: "최대 값을 무시하려면 0을 입력해 주세요. 위젯이 상하로 길어지는 것을 방지하려면, 임의의 값을 입력해 주세요."
