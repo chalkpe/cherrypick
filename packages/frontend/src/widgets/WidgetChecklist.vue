@@ -50,7 +50,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 <script lang="ts" setup>
 import { ref } from 'vue';
 import { useWidgetPropsManager } from './widget.js';
-import { useWidgetData } from './use-widget-data.js';
+import { useWidgetContent } from './use-widget-content.js';
 import type { WidgetComponentEmits, WidgetComponentExpose, WidgetComponentProps } from './widget.js';
 import type { FormWithDefault, GetFormResultType } from '@/utility/form.js';
 import MkContainer from '@/components/MkContainer.vue';
@@ -69,6 +69,11 @@ const widgetPropsDef = {
 		label: i18n.ts._widgetOptions.showHeader,
 		default: true,
 	},
+	items: {
+		type: 'array',
+		default: null as ChecklistItem[] | null,
+		hidden: true,
+	},
 } satisfies FormWithDefault;
 
 type WidgetProps = GetFormResultType<typeof widgetPropsDef>;
@@ -80,9 +85,10 @@ const { widgetProps, configure } = useWidgetPropsManager(name,
 	widgetPropsDef,
 	props,
 	emit,
+	{ contentKeys: ['items'] },
 );
 
-const { value: items, set } = useWidgetData('widgetChecklists', props.widget?.id, []);
+const { value: items, set } = useWidgetContent('items', widgetProps, props.widget?.id, emit, () => []);
 const newText = ref('');
 
 function update(newItems: ChecklistItem[]) {

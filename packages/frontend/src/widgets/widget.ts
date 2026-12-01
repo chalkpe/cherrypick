@@ -36,6 +36,10 @@ export const useWidgetPropsManager = <F extends FormWithDefault>(
 	propsDef: F,
 	props: Readonly<WidgetComponentProps<GetFormResultType<F>>>,
 	emit: WidgetComponentEmits<GetFormResultType<F>>,
+	options?: {
+		// 설정 대화상자가 아니라 위젯 화면에서 편집하는 내용 필드
+		contentKeys?: (keyof F & string)[];
+	},
 ): {
 	widgetProps: Reactive<GetFormResultType<F>>;
 	save: () => void;
@@ -54,7 +58,8 @@ export const useWidgetPropsManager = <F extends FormWithDefault>(
 	watch(() => props.widget?.data, (to) => {
 		if (to != null) {
 			for (const key of Object.keys(propsDef)) {
-				(widgetProps as any)[key] = to[key];
+				// 내용 위젯은 데이터에 아직 없는 설정을 기본값으로 둔다.
+				(widgetProps as any)[key] = options?.contentKeys != null && to[key] === undefined ? propsDef[key].default : to[key];
 			}
 		}
 	}, { deep: true });
@@ -97,6 +102,8 @@ export const useWidgetPropsManager = <F extends FormWithDefault>(
 		}
 
 		for (const key of Object.keys(res.result)) {
+			// 대화상자를 연 시점의 내용으로 되돌리지 않는다.
+			if (options?.contentKeys?.includes(key)) continue;
 			(widgetProps as any)[key] = res.result[key];
 		}
 

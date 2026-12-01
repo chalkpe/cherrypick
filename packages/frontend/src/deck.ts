@@ -4,7 +4,7 @@
  */
 
 import { notificationTypes } from 'cherrypick-js';
-import { ref } from 'vue';
+import { ref, watch } from 'vue';
 import { EventEmitter } from 'eventemitter3';
 import { i18n } from './i18n.js';
 import type { BasicTimelineType } from '@/timelines.js';
@@ -12,6 +12,7 @@ import type { SoundStore } from '@/preferences/def.js';
 import type { MenuItem } from '@/types/menu.js';
 import { genId } from '@/utility/id.js';
 import { deepClone } from '@/utility/clone.js';
+import { applyStoredWidgetContent } from '@/utility/deck-widget-content.js';
 import { prefer } from '@/preferences.js';
 import * as os from '@/os.js';
 
@@ -81,6 +82,12 @@ const _currentProfile = prefer.s['deck.profiles'].find(p => p.name === prefer.s[
 const __currentProfile = _currentProfile ? deepClone(_currentProfile) : null;
 export const columns = ref(__currentProfile ? __currentProfile.columns : []);
 export const layout = ref(__currentProfile ? __currentProfile.layout : []);
+
+// 다른 탭에서 저장한 위젯 내용을 받아 온다. 다음 저장보다 늦지 않게 바로 반영한다.
+watch(prefer.r['deck.profiles'], profiles => {
+	const newColumns = applyStoredWidgetContent(columns.value, profiles);
+	if (newColumns != null) columns.value = deepClone(newColumns);
+}, { flush: 'sync' });
 
 if (prefer.s['deck.profile'] == null) {
 	addProfile('Main');

@@ -22,8 +22,7 @@ import type { FormWithDefault, GetFormResultType } from '@/utility/form.js';
 import MkContainer from '@/components/MkContainer.vue';
 import { store } from '@/store.js';
 import { i18n } from '@/i18n.js';
-import { useWidgetData } from './use-widget-data.js';
-import { resolveMemo } from '@/utility/widget-memo.js';
+import { useWidgetContent } from './use-widget-content.js';
 
 const name = 'memo';
 
@@ -38,6 +37,12 @@ const widgetPropsDef = {
 		label: i18n.ts.height,
 		default: 100,
 	},
+	text: {
+		type: 'string',
+		default: null as string | null,
+		required: false,
+		hidden: true,
+	},
 } satisfies FormWithDefault;
 
 type WidgetProps = GetFormResultType<typeof widgetPropsDef>;
@@ -49,11 +54,11 @@ const { widgetProps, configure } = useWidgetPropsManager(name,
 	widgetPropsDef,
 	props,
 	emit,
+	{ contentKeys: ['text'] },
 );
 
-const { value: text, changed, set, save } = useWidgetData('widgetMemos', props.widget?.id, '', id => {
-	return resolveMemo(store.r.widgetMemos.value, id, props.widget?.data, store.r.memo.value);
-});
+// 내용이 저장된 적 없는 위젯은 위젯별 저장 이전의 공용 메모를 보여 준다. 새로 추가한 위젯은 빈 문자열로 시작한다.
+const { value: text, changed, set, save } = useWidgetContent('text', widgetProps, props.widget?.id, emit, () => store.r.memo.value ?? '');
 
 function onInput(ev: Event) {
 	set((ev.target as HTMLTextAreaElement).value);

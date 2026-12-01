@@ -23,7 +23,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 <script lang="ts" setup>
 import { computed, ref, watch } from 'vue';
 import { useWidgetPropsManager } from './widget.js';
-import { useWidgetData } from './use-widget-data.js';
+import { useWidgetContent } from './use-widget-content.js';
 import type { WidgetComponentEmits, WidgetComponentExpose, WidgetComponentProps } from './widget.js';
 import type { FormWithDefault, GetFormResultType } from '@/utility/form.js';
 import MkContainer from '@/components/MkContainer.vue';
@@ -41,6 +41,12 @@ const widgetPropsDef = {
 		label: i18n.ts._widgetOptions.showHeader,
 		default: true,
 	},
+	text: {
+		type: 'string',
+		default: null as string | null,
+		required: false,
+		hidden: true,
+	},
 } satisfies FormWithDefault;
 
 type WidgetProps = GetFormResultType<typeof widgetPropsDef>;
@@ -52,9 +58,10 @@ const { widgetProps, configure } = useWidgetPropsManager(name,
 	widgetPropsDef,
 	props,
 	emit,
+	{ contentKeys: ['text'] },
 );
 
-const { value: text, set } = useWidgetData('widgetRaffles', props.widget?.id, '');
+const { value: text, set } = useWidgetContent('text', widgetProps, props.widget?.id, emit, () => '');
 const candidates = computed(() => parseCandidates(text.value));
 const result = ref<string | null>(null);
 
