@@ -7,7 +7,6 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { cleanup, fireEvent, render } from '@testing-library/vue';
 import { defineComponent, h, nextTick, Suspense } from 'vue';
 import MuteBlock from '@/pages/settings/mute-block.vue';
-import { i18n } from '@/i18n.js';
 
 const mocks = vi.hoisted(async () => {
 	const { reactive } = await import('vue');
@@ -195,7 +194,8 @@ describe.each(targets.filter(target => target.key !== 'mutedInstances'))('$name 
 		expect(alert).toHaveBeenCalledTimes(1);
 		const { text } = alert.mock.calls[0][0] as { text: string };
 		const [description, detail] = text.split('\n');
-		expect(description).toBe(i18n.tsx.regexpErrorDescription({ tab: '', line: 2 }));
+		expect(description).not.toMatch(/ {2}/);
+		expect(description).toBe('An error occurred in the regular expression on line 2 of your word mutes:');
 		expect(description).not.toMatch(/word mute(?!s)/);
 		expect(detail).toMatch(/^SyntaxError: /);
 		expect(api).not.toHaveBeenCalled();

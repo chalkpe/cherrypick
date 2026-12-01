@@ -62,11 +62,13 @@ async function onSaveClick() {
 					// note that regex lines will not be split by spaces!
 				} catch (err: any) {
 					// invalid syntax: do not save, do not reset changed flag
+					// 빈 tab 자리 양옆의 공백이 겹치는 언어가 있어 설명 부분의 연속 공백만 한 칸으로 줄인다.
+					const description = i18n.tsx.regexpErrorDescription({ tab: '', line: i + 1 }).replace(/ {2,}/g, ' ');
 					os.alert({
 						type: 'error',
 						title: i18n.ts.regexpError,
 						// tab은 '단어 뮤트' 앞에 붙는 수식어 자리라서 비워 둔다.
-						text: i18n.tsx.regexpErrorDescription({ tab: '', line: i + 1 }) + '\n' + err.toString(),
+						text: description + '\n' + err.toString(),
 					});
 					// re-throw error so these invalid settings are not saved
 					throw err;
