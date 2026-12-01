@@ -3,6 +3,7 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
+import { deepClone } from '@/utility/clone.js';
 import { deepEqual } from '@/utility/deep-equal.js';
 import { WIDGET_CONTENT_KEYS } from '@/utility/widget-content.js';
 
@@ -22,14 +23,18 @@ export function applyStoredWidgetContent<C extends Column>(columns: C[], profile
 	}
 
 	let changed = false;
-	const result = columns.map(column => column.widgets == null ? column : {
-		...column,
-		widgets: column.widgets.map(widget => {
+	// 바뀌지 않은 칼럼은 같은 객체로 두어야 그 칼럼이 다시 불러오지 않는다.
+	const result = columns.map(column => {
+		let columnChanged = false;
+		const widgets = column.widgets?.map(widget => {
 			const latest = stored.get(`${column.id}/${widget.id}`);
 			if (!Object.hasOwn(WIDGET_CONTENT_KEYS, widget.name) || latest == null || deepEqual(widget.data, latest.data)) return widget;
-			changed = true;
-			return { ...widget, data: latest.data };
-		}),
+			columnChanged = true;
+			return { ...widget, data: deepClone(latest.data) };
+		});
+		if (!columnChanged) return column;
+		changed = true;
+		return { ...column, widgets };
 	});
 
 	return changed ? result : null;

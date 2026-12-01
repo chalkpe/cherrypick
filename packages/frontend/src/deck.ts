@@ -83,10 +83,13 @@ const __currentProfile = _currentProfile ? deepClone(_currentProfile) : null;
 export const columns = ref(__currentProfile ? __currentProfile.columns : []);
 export const layout = ref(__currentProfile ? __currentProfile.layout : []);
 
+// 이 탭이 화면에 띄운 프로필. 설정의 'deck.profile'은 다른 탭에서 바꾸면 따라 바뀌므로 저장 대상으로 쓰지 않는다.
+let shownProfileName = prefer.s['deck.profile'];
+
 // 다른 탭에서 저장한 위젯 내용을 받아 온다. 다음 저장보다 늦지 않게 바로 반영한다.
 watch(prefer.r['deck.profiles'], profiles => {
 	const newColumns = applyStoredWidgetContent(columns.value, profiles);
-	if (newColumns != null) columns.value = deepClone(newColumns);
+	if (newColumns != null) columns.value = newColumns;
 }, { flush: 'sync' });
 
 if (prefer.s['deck.profile'] == null) {
@@ -94,14 +97,14 @@ if (prefer.s['deck.profile'] == null) {
 }
 
 export function forceSaveCurrentDeckProfile() {
-	const currentProfile = prefer.s['deck.profiles'].find(p => p.name === prefer.s['deck.profile']);
+	const currentProfile = prefer.s['deck.profiles'].find(p => p.name === shownProfileName);
 	if (currentProfile == null) return;
 
 	const newProfile = deepClone(currentProfile);
 	newProfile.columns = columns.value;
 	newProfile.layout = layout.value;
 
-	const newProfiles = prefer.s['deck.profiles'].filter(p => p.name !== prefer.s['deck.profile']);
+	const newProfiles = prefer.s['deck.profiles'].filter(p => p.name !== shownProfileName);
 	newProfiles.push(newProfile);
 	prefer.commit('deck.profiles', newProfiles);
 }
@@ -112,6 +115,7 @@ export const saveCurrentDeckProfile = () => {
 
 function switchProfile(profile: DeckProfile) {
 	prefer.commit('deck.profile', profile.name);
+	shownProfileName = profile.name;
 	const currentProfile = deepClone(profile);
 	columns.value = currentProfile.columns;
 	layout.value = currentProfile.layout;
@@ -314,7 +318,6 @@ export function setColumnWidgets(id: Column['id'], widgets: ColumnWidget[]) {
 }
 
 export function updateColumnWidget(id: Column['id'], widgetId: string, widgetData: any) {
-	const newColumns = deepClone(columns.value);
 	const columnIndex = columns.value.findIndex(c => c.id === id);
 	const column = deepClone(columns.value[columnIndex]);
 	if (column == null) return;
@@ -323,6 +326,8 @@ export function updateColumnWidget(id: Column['id'], widgetId: string, widgetDat
 		...w,
 		data: widgetData,
 	} : w);
+	// 다른 칼럼은 같은 객체로 두어야 그 칼럼이 다시 불러오지 않는다.
+	const newColumns = [...columns.value];
 	newColumns[columnIndex] = column;
 	columns.value = newColumns;
 	saveCurrentDeckProfile();
