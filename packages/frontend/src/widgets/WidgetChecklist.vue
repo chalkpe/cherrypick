@@ -77,7 +77,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, useTemplateRef, watch } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, useTemplateRef } from 'vue';
 import { useWidgetPropsManager } from './widget.js';
 import { useWidgetContent } from './use-widget-content.js';
 import type { WidgetComponentEmits, WidgetComponentExpose, WidgetComponentProps } from './widget.js';
@@ -143,6 +143,7 @@ function commit(newItems: ChecklistItem[] = items.value) {
 	let result = newItems;
 	for (const [id, edit] of Object.entries(edits)) {
 		const item = result.find(x => x.id === id);
+		if (item == null) delete edits[id];
 		if (edit?.dirty !== true || item == null) continue;
 		// 붙여넣거나 끌어다 놓은 줄바꿈은 공백으로 바꾼다. 비운 채로 두면 원래 내용이 남는다. 삭제는 삭제 버튼으로 한다.
 		const text = edit.text.replace(/\s*\n\s*/g, ' ').trim() || item.text;
@@ -163,9 +164,6 @@ function shownText(item: ChecklistItem) {
 function reorder(newItems: ChecklistItem[]) {
 	commit(newItems.map(x => items.value.find(item => item.id === x.id)).filter(x => x != null));
 }
-
-// 다른 탭에서 바뀐 내용을 받으면 저장하지 않은 편집을 더해 저장한다.
-watch(items, () => commit());
 
 // 포커스를 둔 채 페이지를 떠날 수 있다.
 const onPageHide = () => commit();

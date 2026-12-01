@@ -469,27 +469,46 @@ describe('체크리스트', () => {
 		expect(lastSavedItems(view)).toEqual(['두유:false', '빵:false', '달걀:false']);
 	});
 
-	test('편집 중에 위젯 내용이 바뀌면 바뀐 내용에 편집을 더해 저장한다', async () => {
+	test('편집 중에 위젯 내용이 바뀌면 입력란을 그대로 두고, 포커스가 빠질 때 바뀐 내용에 편집을 더해 저장한다', async () => {
 		const view = renderChecklist(twoItems());
 		const field = await typeFirstItem(view, '두유 ');
 
 		await view.rerender({ widget: { id: 'w3', data: { items: [twoItems()[0], { id: 'i2', text: '식빵', done: true }] } } });
 		await nextTick();
+		const shown = field.value;
+		const savedBeforeBlur = view.emitted('updateProps');
+		field.blur();
+		await nextTick();
 
+		expect(shown).toBe('두유 ');
+		expect(savedBeforeBlur).toBeUndefined();
 		expect(lastSavedItems(view)).toEqual(['두유:false', '식빵:true']);
-		expect(field.value).toBe('두유 ');
 	});
 
-	test('저장한 뒤 이어서 친 내용도 저장한다', async () => {
+	test('저장한 뒤 다른 곳에서 그 항목이 바뀌면 바뀐 내용을 보여 준다', async () => {
 		const view = renderChecklist(twoItems());
 		const field = await typeFirstItem(view, '두유 ');
 		window.dispatchEvent(new Event('pagehide'));
 		await nextTick();
 
-		await fireEvent.update(field, '두유 한 팩');
+		await view.rerender({ widget: { id: 'w3', data: { items: [{ id: 'i1', text: '치즈', done: false }, twoItems()[1]] } } });
+		await nextTick();
+
+		expect(field.value).toBe('치즈');
+	});
+
+	test('고치는 중에 다른 곳에서 지워진 항목이 같은 ID로 돌아와도 예전 편집이 적용되지 않는다', async () => {
+		const view = renderChecklist(twoItems());
+		await typeFirstItem(view, '두유');
+		await view.rerender({ widget: { id: 'w3', data: { items: [twoItems()[1]] } } });
 		window.dispatchEvent(new Event('pagehide'));
 
-		expect(lastSavedItems(view)).toEqual(['두유 한 팩:false', '빵:false']);
+		await view.rerender({ widget: { id: 'w3', data: { items: twoItems() } } });
+		window.dispatchEvent(new Event('pagehide'));
+		await nextTick();
+
+		expect(view.emitted('updateProps')).toBeUndefined();
+		expect(itemField(view).value).toBe('우유');
 	});
 
 	test.each([
