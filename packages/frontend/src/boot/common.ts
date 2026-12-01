@@ -248,12 +248,13 @@ export async function common(createVue: () => Promise<App<Element>>) {
 	}
 
 	//#region Fetch user
+	let accountRefreshed: ReturnType<typeof refreshCurrentAccount> = Promise.resolve(undefined);
 	if ($i && $i.token) {
 		if (_DEV_) {
 			console.log('account cache found. refreshing...');
 		}
 
-		refreshCurrentAccount();
+		accountRefreshed = refreshCurrentAccount();
 	}
 	//#endregion
 
@@ -350,6 +351,7 @@ export async function common(createVue: () => Promise<App<Element>>) {
 		isClientMigrated,
 		lastVersion,
 		app,
+		accountRefreshed,
 	};
 }
 

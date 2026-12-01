@@ -122,3 +122,12 @@ test('a deleted account signs out without throwing even with rejectOnFailure', a
 	await expect(refreshCurrentAccount({ protectChatUnread: true, rejectOnFailure: true })).resolves.toBeUndefined();
 	expect(signout).toHaveBeenCalled();
 });
+
+// 부팅 때의 후속 처리는 최신 계정 정보를 받았을 때만 이어진다
+test('a refresh reports whether the account data was replaced', async () => {
+	vi.spyOn(window, 'fetch').mockResolvedValueOnce(new Response(JSON.stringify({ id: 'viewer' })));
+	await expect(refreshCurrentAccount()).resolves.toBe(true);
+
+	vi.spyOn(window, 'fetch').mockResolvedValueOnce(new Response('', { status: 500 }));
+	await expect(refreshCurrentAccount()).resolves.toBeUndefined();
+});

@@ -32,11 +32,12 @@ import { unisonReload } from '@/utility/unison-reload.js';
 import { isBirthday } from '@/utility/is-birthday.js';
 import { userName } from '@/filters/user.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
+import { getAvatarShapeSyncParams } from '@/utility/avatar-shape-sync.js';
 import * as os from '@/os.js';
 import { watchSnowEffect } from '@/utility/snow-effect-watcher.js';
 
 export async function mainBoot() {
-	const { isClientUpdated, isClientMigrated, lastVersion } = await common(async () => {
+	const { isClientUpdated, isClientMigrated, lastVersion, accountRefreshed } = await common(async () => {
 		let uiStyle = ui;
 		const searchParams = new URLSearchParams(window.location.search);
 
@@ -387,17 +388,14 @@ export async function mainBoot() {
 		}
 
 		// 프로필 아이콘 모양 설정 연합 초기화
-		if ($i.policies.canSetFederationAvatarShape && prefer.s.setFederationAvatarShape) {
-			await misskeyApi('i/update', {
-				setFederationAvatarShape: true,
-				isSquareAvatars: prefer.s.squareAvatars,
-			});
-		} else if (!$i.policies.canSetFederationAvatarShape && prefer.s.setFederationAvatarShape) {
-			await misskeyApi('i/update', {
-				setFederationAvatarShape: false,
-				isSquareAvatars: prefer.s.squareAvatars,
-			});
-		}
+		// 캐시된 계정 정보는 서버와 다를 수 있으므로 갱신이 끝난 뒤 비교한다. 부팅은 기다리지 않는다
+		accountRefreshed.then(async refreshed => {
+			if (!refreshed || !$i) return;
+			const params = getAvatarShapeSyncParams($i, prefer.s, $i.policies.canSetFederationAvatarShape);
+			if (params) await misskeyApi('i/update', params);
+		}).catch(err => {
+			console.error('Failed to sync the avatar shape setting:', err);
+		});
 	}
 
 	// shortcut
