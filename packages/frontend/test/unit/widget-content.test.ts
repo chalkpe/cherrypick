@@ -391,14 +391,18 @@ describe('체크리스트', () => {
 		expect(lastSavedItems(view)).toEqual(['두유:false', '빵:false']);
 	});
 
-	test.each(['historyUndo', 'historyRedo'])('추가 입력란은 %s 입력을 받지 않는다', (inputType) => {
+	test.each([
+		['historyUndo', true],
+		['historyRedo', true],
+		['insertText', false],
+	])('추가 입력란의 %s 입력을 막는지(%s)', (inputType, blocked) => {
 		const view = renderChecklist(twoItems());
 		const input = view.getByRole('textbox', { name: i18n.ts._widgets._checklist.addItem });
 		const event = new InputEvent('beforeinput', { inputType, bubbles: true, cancelable: true });
 
 		input.dispatchEvent(event);
 
-		expect(event.defaultPrevented).toBe(true);
+		expect(event.defaultPrevented).toBe(blocked);
 	});
 
 	// 편집 중인 첫 항목의 행
@@ -428,6 +432,20 @@ describe('체크리스트', () => {
 		await fireEvent.pointerDown(view.getAllByTitle(i18n.ts._widgets._checklist.reorder)[0]);
 
 		expect(row.style.height).toBe('');
+	});
+
+	test('체크리스트 밖의 입력란을 쓰는 중에는 누름에 손대지 않는다', async () => {
+		renderChecklist(twoItems());
+		const outside = document.createElement('div');
+		outside.innerHTML = '<div><textarea></textarea></div>';
+		document.body.append(outside);
+		outside.querySelector('textarea')!.focus();
+
+		await fireEvent.pointerDown(document.body);
+		const height = outside.style.height;
+		outside.remove();
+
+		expect(height).toBe('');
 	});
 
 	test('추가한 뒤에도 추가 입력란에 포커스를 둔다', async () => {

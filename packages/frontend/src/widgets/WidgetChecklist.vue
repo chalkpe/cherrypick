@@ -191,7 +191,7 @@ function holdEditedRow(ev: PointerEvent) {
 	const field = window.document.activeElement;
 	if (!(field instanceof HTMLTextAreaElement) || !root.value?.contains(field)) return;
 	const row = field.parentElement?.parentElement;
-	// 편집하던 행 안의 버튼은 첫 줄에 있어 밀리지 않는다. Firefox는 누른 요소를 품은 행의 모양이 바뀌면 끌기를 시작하지 않는다.
+	// 편집하던 행 안의 버튼은 첫 줄에 있어 밀리지 않는다. Firefox는 누르는 순간 누른 요소를 품은 행의 높이를 고정하면 끌기를 시작하지 않는다.
 	if (row == null || row.contains(ev.target as Node)) return;
 	row.style.height = `${row.offsetHeight}px`;
 	row.style.overflow = 'hidden';
