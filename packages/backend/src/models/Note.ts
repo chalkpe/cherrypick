@@ -102,6 +102,7 @@ export class MiNote {
 	})
 	public name: string | null;
 
+	@Index('IDX_note_cw_pgroonga', { synchronize: false })
 	@Column('varchar', {
 		length: 512, nullable: true,
 	})

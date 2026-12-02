@@ -34,6 +34,22 @@ describe('Note search visibility', () => {
 		expect(own.body.map(result => result.id)).toEqual([note.id]);
 	});
 
+	test('finds notes whose keyword is only in the content warning without widening visibility', async () => {
+		const author = await signup({ username: 'search_cw_author' });
+		const word = 'lanternmoss';
+		const cwOnly = await post(author, { text: 'body', cw: word, localOnly: true });
+		const textOnly = await post(author, { text: word, localOnly: true });
+		const both = await post(author, { text: word, cw: word, localOnly: true });
+		const followers = await post(author, { text: 'body', cw: word, visibility: 'followers', localOnly: true });
+
+		const result = await api('notes/search', { query: word }, viewer);
+		const own = await api('notes/search', { query: word }, author);
+
+		expect(result.status).toBe(200);
+		expect(result.body.map(n => n.id)).toEqual([both.id, textOnly.id, cwOnly.id]);
+		expect(own.body.map(n => n.id)).toEqual([followers.id, both.id, textOnly.id, cwOnly.id]);
+	});
+
 	test('fills the page with visible matches for visitors and keeps sign-in-only matches for members', async () => {
 		const author = await signup({ username: 'search_members' });
 		const query = 'terraceflowers';
