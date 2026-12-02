@@ -16,20 +16,23 @@ vi.mock('@/i.js', () => ({ $i: mocks.me, ensureSignin: () => mocks.me }));
 vi.mock('@/preferences.js', async () => ({ prefer: (await import('./fake-prefer.js')).createFakePrefer({ keepOriginalFilename: true, uploadFolder: null, defaultImageCompressionLevel: 0, defaultVideoCompressionLevel: 0, watermarkPresets: [] }) }));
 vi.mock('@/utility/drive.js', () => ({ uploadFile: mocks.uploadFile, UploadAbortedError: class extends Error {} }));
 
-import { useUploader, isAlwaysMarkNsfw } from '@/composables/use-uploader.js';
+import { useUploader } from '@/composables/use-uploader.js';
 import type { MenuItem } from '@/types/menu.js';
 import { i18n } from '@/i18n.js';
 
 const driveFile = { id: 'file' };
 
+const uploaders: ReturnType<typeof useUploader>[] = [];
+
 function setup(options: Parameters<typeof useUploader>[0] = {}) {
 	const uploader = useUploader(options);
+	uploaders.push(uploader);
 	uploader.addFiles([new File(['x'], 'a.txt', { type: 'text/plain' })]);
 	const item = uploader.items.value[0];
 	return { uploader, item };
 }
 
-// 메뉴의 민감 스위치 (ref 로 값을 읽고 쓰는 항목)
+// 메뉴의 민감 스위치 (ref로 값을 읽고 쓰는 항목)
 function sensitiveSwitch(menu: MenuItem[]) {
 	const found = menu.find(m => m != null && 'text' in m && m.text === i18n.ts.sensitive);
 	if (found == null || !('ref' in found) || !isRef(found.ref)) throw new Error('sensitive switch not found');
@@ -48,7 +51,9 @@ describe('업로드 계정 기준의 민감 표시 강제', () => {
 		mocks.uploadFile.mockReturnValue({ filePromise: Promise.resolve(driveFile), abort: vi.fn() });
 	});
 
-	afterEach(() => vi.restoreAllMocks());
+	afterEach(() => {
+		for (const uploader of uploaders.splice(0)) uploader.dispose();
+	});
 
 	test('로그인 계정만 강제이고 다른 계정으로 게시하면 스위치를 끌 수 있고 요청도 isSensitive: false', async () => {
 		mocks.me.alwaysMarkNsfw = true;
@@ -61,6 +66,7 @@ describe('업로드 계정 기준의 민감 표시 강제', () => {
 		expect(uploader.isItemSensitive(item)).toBe(false);
 
 		await uploader.upload(other);
+
 		expect(lastUploadParams()).toMatchObject({ isSensitive: false, token: 'other-token' });
 	});
 
@@ -74,6 +80,7 @@ describe('업로드 계정 기준의 민감 표시 강제', () => {
 		expect(uploader.isItemSensitive(item)).toBe(true);
 
 		await uploader.upload(other);
+
 		expect(lastUploadParams()).toMatchObject({ isSensitive: true, token: 'other-token' });
 	});
 
@@ -81,41 +88,33 @@ describe('업로드 계정 기준의 민감 표시 강제', () => {
 		let forced = true;
 		const account = () => ({ id: 'other', token: 't', maxFileSizeMb: 10, alwaysMarkNsfw: forced });
 		const { uploader, item } = setup({ getSensitiveAccount: account });
-		expect(uploader.isItemSensitive(item)).toBe(true);
+		const before = uploader.isItemSensitive(item);
 
 		forced = false;
 		expect(uploader.isItemSensitive(item)).toBe(false);
 		expect(sensitiveSwitch(uploader.getMenu(item, account)).disabled).toBe(false);
 		await uploader.upload(account());
+
+		expect(before).toBe(true);
 		expect(lastUploadParams().isSensitive).toBe(false);
 	});
 
-	test('계정을 지정하지 않으면 로그인 계정 기준 (설정 또는 역할 정책)', async () => {
-		for (const [setting, policy] of [[true, false], [false, true]] as const) {
-			mocks.me.alwaysMarkNsfw = setting;
-			mocks.me.policies.alwaysMarkNsfw = policy;
-			const { uploader, item } = setup();
-
-			const sw = sensitiveSwitch(uploader.getMenu(item));
-			expect(sw.disabled).toBe(true);
-			expect(sw.ref!.value).toBe(true);
-			expect(uploader.isItemSensitive(item)).toBe(true);
-
-			await uploader.upload();
-			expect(lastUploadParams().isSensitive).toBe(true);
-		}
-
-		mocks.me.alwaysMarkNsfw = false;
-		mocks.me.policies.alwaysMarkNsfw = false;
+	test.each([
+		{ name: '계정 설정이 켜져 있으면 강제', setting: true, policy: false, forced: true },
+		{ name: '역할 정책이 켜져 있으면 강제', setting: false, policy: true, forced: true },
+		{ name: '둘 다 꺼져 있으면 강제하지 않음', setting: false, policy: false, forced: false },
+	])('계정을 지정하지 않으면 로그인 계정 기준: $name', async ({ setting, policy, forced }) => {
+		mocks.me.alwaysMarkNsfw = setting;
+		mocks.me.policies.alwaysMarkNsfw = policy;
 		const { uploader, item } = setup();
-		expect(sensitiveSwitch(uploader.getMenu(item)).disabled).toBe(false);
-		await uploader.upload();
-		expect(lastUploadParams().isSensitive).toBe(false);
-	});
 
-	test('isAlwaysMarkNsfw 는 계정 설정과 역할 정책 중 하나만 켜져도 참', () => {
-		expect(isAlwaysMarkNsfw({ alwaysMarkNsfw: true, policies: {} })).toBe(true);
-		expect(isAlwaysMarkNsfw({ alwaysMarkNsfw: false, policies: { alwaysMarkNsfw: true } })).toBe(true);
-		expect(isAlwaysMarkNsfw({ policies: {} })).toBe(false);
+		const sw = sensitiveSwitch(uploader.getMenu(item));
+		expect(sw.disabled).toBe(forced);
+		expect(sw.ref!.value).toBe(forced);
+		expect(uploader.isItemSensitive(item)).toBe(forced);
+
+		await uploader.upload();
+
+		expect(lastUploadParams().isSensitive).toBe(forced);
 	});
 });
