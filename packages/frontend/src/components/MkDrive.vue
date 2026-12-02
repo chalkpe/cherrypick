@@ -309,7 +309,7 @@ const filesTimeline = makeDateGroupedTimelineComputedRef(filesPaginator.items, '
 const shouldBeGroupedByDate = computed(() => ['+createdAt', '-createdAt'].includes(sortModeSelect.value));
 
 watch(folder, (current, previous) => {
-	if (current?.id !== previous?.id && (!props.select || isEditMode.value)) selectedFiles.value = [];
+	if (!props.select && current?.id !== previous?.id) selectedFiles.value = [];
 	emit('cd', folder.value);
 });
 // 같은 폴더의 재조회 중에는 선택을 유지하고, 응답에 남은 파일만 선택한다.
