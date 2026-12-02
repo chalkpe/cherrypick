@@ -309,7 +309,7 @@ const filesTimeline = makeDateGroupedTimelineComputedRef(filesPaginator.items, '
 const shouldBeGroupedByDate = computed(() => ['+createdAt', '-createdAt'].includes(sortModeSelect.value));
 
 watch(folder, (current, previous) => {
-	if (!props.select && current?.id !== previous?.id) selectedFiles.value = [];
+	if (current?.id !== previous?.id && (!props.select || isEditMode.value)) selectedFiles.value = [];
 	emit('cd', folder.value);
 });
 // 같은 폴더의 재조회 중에는 선택을 유지하고, 응답에 남은 파일만 선택한다.
@@ -467,6 +467,12 @@ function onFileCreated(file: Misskey.entities.DriveFile, local = false) {
 }
 
 function onFilesUpdated(files: Misskey.entities.DriveFile[]) {
+	// 다른 폴더로 옮겨진 파일은 선택에서 뺀다.
+	const isMoved = (selected: Misskey.entities.DriveFile) => files.some(f => f.id === selected.id && f.folderId !== selected.folderId);
+	if (selectedFiles.value.some(isMoved)) {
+		selectedFiles.value = selectedFiles.value.filter(x => !isMoved(x));
+	}
+
 	for (const file of files) {
 		const present = filesPaginator.items.value.some(item => item.id === file.id);
 		const belongs = file.folderId === (folder.value?.id ?? null) && (!props.type || (props.type.endsWith('/*') ? file.type.startsWith(props.type.slice(0, -1)) : file.type === props.type));

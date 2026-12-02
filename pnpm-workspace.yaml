@@ -63,9 +63,8 @@ minimumReleaseAgeExclude:
   - fastify@5.12.5
   # Renovate security update: sanitize-html@2.18.1
   - sanitize-html@2.18.1
-  - '@nestjs/common@12.4.2'
-  - '@nestjs/core@12.4.2'
-  - '@nestjs/testing@12.4.2'
+  # そのうち消す
+  - tar@8.0.5
 overrides:
   '@aiscript-dev/aiscript-languageserver': '-'
   chokidar: 5.0.0
