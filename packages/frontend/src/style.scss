@@ -480,6 +480,11 @@ rt {
 	display: flex;
 	flex-direction: column;
 	gap: var(--MI-margin);
+
+	// 非表示ノートの空要素の分の gap を打ち消す (display: none だと data-scroll-anchor の位置が取れなくなる)
+	> [data-hidden-note] {
+		margin-bottom: calc(var(--MI-margin) * -1);
+	}
 }
 
 ._buttons {
