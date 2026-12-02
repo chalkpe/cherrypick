@@ -273,7 +273,6 @@ export class SearchService {
 		}
 
 		if (isPgroonga) {
-			// 기존 text 인덱스는 그대로 쓰고, CW는 별도 조건으로 함께 검색한다.
 			query.andWhere('(note.text &@~ :q OR note.cw &@~ :q)', { q });
 		} else {
 			query.andWhere('(LOWER(note.text) LIKE :q OR LOWER(note.cw) LIKE :q)', { q: `%${ sqlLikeEscape(q.toLowerCase()) }%` });
