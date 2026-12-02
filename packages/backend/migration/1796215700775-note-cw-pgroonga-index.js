@@ -40,7 +40,6 @@ export class NoteCwPgroongaIndex1796215700775 {
 	}
 
 	async down(queryRunner) {
-		const concurrently = isConcurrentIndexMigrationEnabled ? 'CONCURRENTLY' : '';
-		await queryRunner.query(`DROP INDEX ${concurrently} IF EXISTS "${indexName}"`);
+		await queryRunner.query(`DROP INDEX IF EXISTS "${indexName}"`);
 	}
 }
