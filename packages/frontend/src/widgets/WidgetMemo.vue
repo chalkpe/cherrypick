@@ -9,18 +9,21 @@ SPDX-License-Identifier: AGPL-3.0-only
 	<template #header>{{ i18n.ts._widgets.memo }}</template>
 
 	<div :class="$style.root">
-		<textarea v-model="text" :style="`height: ${widgetProps.height}px;`" :class="$style.textarea" :placeholder="i18n.ts.memo" @input="onChange"></textarea>
-		<button :class="$style.save" :disabled="!changed" class="_buttonPrimary" @click="saveMemo">{{ i18n.ts.save }}</button>
+		<textarea :value="text" :style="`height: ${widgetProps.height}px;`" :class="$style.textarea" :placeholder="i18n.ts.memo" :maxlength="WIDGET_TEXT_MAX_LENGTH" @input="onInput" @blur="save"></textarea>
+		<MkInfo v-if="warning != null" warn>{{ warning }}</MkInfo>
+		<button :class="$style.save" :disabled="!changed || warning != null" class="_buttonPrimary" @click="save">{{ i18n.ts.save }}</button>
 	</div>
 </MkContainer>
 </template>
 
 <script lang="ts" setup>
-import { ref, watch } from 'vue';
 import { useWidgetPropsManager } from './widget.js';
+import { useWidgetContent } from './use-widget-content.js';
 import type { WidgetComponentEmits, WidgetComponentExpose, WidgetComponentProps } from './widget.js';
 import type { FormWithDefault, GetFormResultType } from '@/utility/form.js';
 import MkContainer from '@/components/MkContainer.vue';
+import MkInfo from '@/components/MkInfo.vue';
+import { WIDGET_CONTENT_KEYS, WIDGET_TEXT_MAX_LENGTH } from '@/utility/widget-content.js';
 import { store } from '@/store.js';
 import { i18n } from '@/i18n.js';
 
@@ -37,6 +40,12 @@ const widgetPropsDef = {
 		label: i18n.ts.height,
 		default: 100,
 	},
+	text: {
+		type: 'string',
+		default: null as string | null,
+		required: false,
+		hidden: true,
+	},
 } satisfies FormWithDefault;
 
 type WidgetProps = GetFormResultType<typeof widgetPropsDef>;
@@ -48,26 +57,18 @@ const { widgetProps, configure } = useWidgetPropsManager(name,
 	widgetPropsDef,
 	props,
 	emit,
+	{ contentKeys: [WIDGET_CONTENT_KEYS.memo] },
 );
 
-const text = ref<string | null>(store.s.memo);
-const changed = ref(false);
-let timeoutId: number | null = null;
-
-const saveMemo = () => {
-	store.set('memo', text.value);
-	changed.value = false;
-};
-
-const onChange = () => {
-	changed.value = true;
-	if (timeoutId != null) window.clearTimeout(timeoutId);
-	timeoutId = window.setTimeout(saveMemo, 1000);
-};
-
-watch(() => store.r.memo, newText => {
-	text.value = newText.value;
+// 내용이 저장된 적 없는 위젯은 위젯별 저장 이전의 공용 메모를 보여 준다. 새로 추가한 위젯은 빈 문자열로 시작한다.
+const { value: text, changed, warning, set, save } = useWidgetContent(WIDGET_CONTENT_KEYS.memo, widgetProps, props.widget?.id, emit, {
+	fallback: () => store.r.memo.value ?? '',
+	validate: value => value.length <= WIDGET_TEXT_MAX_LENGTH ? null : i18n.tsx._widgets.contentTooLong({ max: WIDGET_TEXT_MAX_LENGTH, n: value.length }),
 });
+
+function onInput(ev: Event) {
+	set((ev.target as HTMLTextAreaElement).value);
+}
 
 defineExpose<WidgetComponentExpose>({
 	name,

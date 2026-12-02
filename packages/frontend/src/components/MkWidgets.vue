@@ -62,6 +62,7 @@ import * as os from '@/os.js';
 import { i18n } from '@/i18n.js';
 import { instance } from '@/instance.js';
 import { useMkSelect } from '@/composables/use-mkselect.js';
+import { hasWidgetContent } from '@/utility/widget-content.js';
 
 const props = defineProps<{
 	widgets: Widget[];
@@ -106,13 +107,21 @@ function addWidget() {
 	emit('addWidget', {
 		name: widgetAdderSelected.value,
 		id: genId(),
-		data: {},
+		// 새 스티커 메모는 이전의 공용 메모를 이어받지 않는다.
+		data: widgetAdderSelected.value === 'memo' ? { text: '' } : {},
 	});
 
 	widgetAdderSelected.value = null;
 }
 
-function removeWidget(widget: Widget) {
+async function removeWidget(widget: Widget) {
+	if (hasWidgetContent(widget)) {
+		const { canceled } = await os.confirm({
+			type: 'warning',
+			text: i18n.tsx._widgets.removeWithContentConfirm({ x: i18n.ts._widgets[widget.name as typeof widgetDefs[number]] }),
+		});
+		if (canceled) return;
+	}
 	emit('removeWidget', widget);
 }
 

@@ -4,7 +4,7 @@
  */
 
 import { notificationTypes } from 'cherrypick-js';
-import { ref } from 'vue';
+import { ref, watch } from 'vue';
 import { EventEmitter } from 'eventemitter3';
 import { i18n } from './i18n.js';
 import type { BasicTimelineType } from '@/timelines.js';
@@ -12,6 +12,8 @@ import type { SoundStore } from '@/preferences/def.js';
 import type { MenuItem } from '@/types/menu.js';
 import { genId } from '@/utility/id.js';
 import { deepClone } from '@/utility/clone.js';
+import { applyStoredWidgetContent } from '@/utility/deck-widget-content.js';
+import { hasWidgetContent } from '@/utility/widget-content.js';
 import { prefer } from '@/preferences.js';
 import * as os from '@/os.js';
 
@@ -82,19 +84,29 @@ const __currentProfile = _currentProfile ? deepClone(_currentProfile) : null;
 export const columns = ref(__currentProfile ? __currentProfile.columns : []);
 export const layout = ref(__currentProfile ? __currentProfile.layout : []);
 
+// 이 탭이 화면에 띄운 프로필. 설정의 'deck.profile'은 다른 탭에서 바꾸면 따라 바뀌므로 저장 대상으로 쓰지 않는다.
+let shownProfileName = prefer.s['deck.profile'];
+
+// 다른 탭에서 저장한 위젯 내용을 받아 온다. 다음 저장보다 늦지 않게 바로 반영한다.
+watch(prefer.r['deck.profiles'], profiles => {
+	const stored = profiles.find(p => p.name === shownProfileName)?.columns ?? [];
+	const newColumns = applyStoredWidgetContent(columns.value, stored);
+	if (newColumns != null) columns.value = newColumns;
+}, { flush: 'sync' });
+
 if (prefer.s['deck.profile'] == null) {
 	addProfile('Main');
 }
 
 export function forceSaveCurrentDeckProfile() {
-	const currentProfile = prefer.s['deck.profiles'].find(p => p.name === prefer.s['deck.profile']);
+	const currentProfile = prefer.s['deck.profiles'].find(p => p.name === shownProfileName);
 	if (currentProfile == null) return;
 
 	const newProfile = deepClone(currentProfile);
 	newProfile.columns = columns.value;
 	newProfile.layout = layout.value;
 
-	const newProfiles = prefer.s['deck.profiles'].filter(p => p.name !== prefer.s['deck.profile']);
+	const newProfiles = prefer.s['deck.profiles'].filter(p => p.name !== shownProfileName);
 	newProfiles.push(newProfile);
 	prefer.commit('deck.profiles', newProfiles);
 }
@@ -105,6 +117,7 @@ export const saveCurrentDeckProfile = () => {
 
 function switchProfile(profile: DeckProfile) {
 	prefer.commit('deck.profile', profile.name);
+	shownProfileName = profile.name;
 	const currentProfile = deepClone(profile);
 	columns.value = currentProfile.columns;
 	layout.value = currentProfile.layout;
@@ -147,7 +160,15 @@ export function addColumn(column: Column) {
 	saveCurrentDeckProfile();
 }
 
-export function removeColumn(id: Column['id']) {
+export async function removeColumn(id: Column['id']) {
+	// 위젯 칼럼을 지우면 위젯에 적은 내용도 사라진다. 그 밖의 칼럼은 기다리지 않고 바로 지운다.
+	if (columns.value.find(c => c.id === id)?.widgets?.some(hasWidgetContent)) {
+		const { canceled } = await os.confirm({
+			type: 'warning',
+			text: i18n.ts._deck.removeColumnWithContentConfirm,
+		});
+		if (canceled) return;
+	}
 	columns.value = columns.value.filter(c => c.id !== id);
 	layout.value = layout.value.map(ids => ids.filter(_id => _id !== id)).filter(ids => ids.length > 0);
 	saveCurrentDeckProfile();
@@ -307,7 +328,6 @@ export function setColumnWidgets(id: Column['id'], widgets: ColumnWidget[]) {
 }
 
 export function updateColumnWidget(id: Column['id'], widgetId: string, widgetData: any) {
-	const newColumns = deepClone(columns.value);
 	const columnIndex = columns.value.findIndex(c => c.id === id);
 	const column = deepClone(columns.value[columnIndex]);
 	if (column == null) return;
@@ -316,6 +336,8 @@ export function updateColumnWidget(id: Column['id'], widgetId: string, widgetDat
 		...w,
 		data: widgetData,
 	} : w);
+	// 다른 칼럼은 같은 객체로 두어야 그 칼럼이 다시 불러오지 않는다.
+	const newColumns = [...columns.value];
 	newColumns[columnIndex] = column;
 	columns.value = newColumns;
 	saveCurrentDeckProfile();

@@ -12648,6 +12648,66 @@ export interface Locale extends ILocale {
          * 天気
          */
         "weather": string;
+        /**
+         * ランダム抽選
+         */
+        "raffle": string;
+        /**
+         * 保存できるのは{max}文字までです。現在{n}文字です。
+         */
+        "contentTooLong": ParameterizedString<"max" | "n">;
+        /**
+         * 「{x}」ウィジェットを削除しますか？書いた内容も一緒に削除されます。
+         */
+        "removeWithContentConfirm": ParameterizedString<"x">;
+        "_raffle": {
+            /**
+             * 候補リスト
+             */
+            "candidates": string;
+            /**
+             * 1行に1つずつ入力してください
+             */
+            "placeholder": string;
+            /**
+             * 抽選する
+             */
+            "draw": string;
+            /**
+             * {n}回目の抽選
+             */
+            "drawCount": ParameterizedString<"n">;
+        };
+        /**
+         * チェックリスト
+         */
+        "checklist": string;
+        "_checklist": {
+            /**
+             * 項目を追加
+             */
+            "addItem": string;
+            /**
+             * ドラッグして並べ替え
+             */
+            "reorder": string;
+            /**
+             * 並べ替え
+             */
+            "reorderItem": string;
+            /**
+             * 上へ移動
+             */
+            "moveUp": string;
+            /**
+             * 下へ移動
+             */
+            "moveDown": string;
+            /**
+             * 項目は{n}個まで追加できます
+             */
+            "maxItems": ParameterizedString<"n">;
+        };
     };
     "_widgetOptions": {
         /**
@@ -13937,6 +13997,10 @@ export interface Locale extends ILocale {
              */
             "switchProfile_description": string;
         };
+        /**
+         * カラムを削除しますか？カラム内のウィジェットに書いた内容も一緒に削除されます。
+         */
+        "removeColumnWithContentConfirm": string;
         "_columns": {
             /**
              * メイン

@@ -3236,6 +3236,22 @@ _widgets:
   search: "Search"
   dice: "Dice"
   weather: "Weather"
+  raffle: "Random draw"
+  contentTooLong: "Only up to {max} characters can be saved. It is currently {n}."
+  removeWithContentConfirm: "Delete the \"{x}\" widget? Its content will be deleted as well."
+  _raffle:
+    candidates: "Candidates"
+    placeholder: "Enter one per line"
+    draw: "Draw"
+    drawCount: "Draw #{n}"
+  checklist: "Checklist"
+  _checklist:
+    addItem: "Add item"
+    reorder: "Drag to reorder"
+    reorderItem: "Reorder"
+    moveUp: "Move up"
+    moveDown: "Move down"
+    maxItems: "You can add up to {n} items"
 _widgetOptions:
   showHeader: "Show header"
   transparent: "Make background transparent"
@@ -3572,6 +3588,7 @@ _deck:
     settings_description: "You can configure detailed settings for the deck UI."
     switchProfile_title: "Profile Switching"
     switchProfile_description: "You can save UI layouts as profiles and switch between them at any time."
+  removeColumnWithContentConfirm: "Delete this column? Anything written in its widgets will be deleted as well."
   _columns:
     main: "Main"
     widgets: "Widgets"
