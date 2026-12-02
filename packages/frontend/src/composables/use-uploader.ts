@@ -64,7 +64,19 @@ export type UploadAccount = {
 	id: string;
 	token?: string;
 	maxFileSizeMb: number;
+	// 업로드 계정이 "항상 민감으로 표시"를 강제 받는지. 지정하지 않으면 로그인 계정 기준으로 판정한다.
+	alwaysMarkNsfw?: boolean;
 };
+
+type NsfwForcedSource = {
+	alwaysMarkNsfw?: boolean | null;
+	policies: { alwaysMarkNsfw?: boolean };
+};
+
+// 계정 설정 또는 역할 정책 중 하나라도 켜져 있으면 민감 표시가 강제된다
+export function isAlwaysMarkNsfw(user: NsfwForcedSource): boolean {
+	return user.alwaysMarkNsfw === true || user.policies.alwaysMarkNsfw === true;
+}
 
 export type UploaderItem = {
 	id: string;
@@ -121,6 +133,8 @@ export function useUploader(options: {
 	folderId?: string | null;
 	multiple?: boolean;
 	features?: UploaderFeatures;
+	// 업로드 전 화면(스위치·민감 표시)이 기준으로 삼을 계정. 지정하지 않으면 로그인 계정이다.
+	getSensitiveAccount?: () => Pick<UploadAccount, 'alwaysMarkNsfw'>;
 } = {}) {
 	const $i = ensureSignin();
 
@@ -137,8 +151,17 @@ export function useUploader(options: {
 
 	const items = ref<UploaderItem[]>([]);
 
-	function isSensitiveForced(): boolean {
-		return $i.alwaysMarkNsfw === true || $i.policies.alwaysMarkNsfw === true;
+	// 강제 여부는 항목에 굳히지 않고 표시·전송 시점마다 판정한다 (게시 계정을 바꾸면 따라가도록)
+	function isSensitiveForced(account?: Pick<UploadAccount, 'alwaysMarkNsfw'>): boolean {
+		return account?.alwaysMarkNsfw ?? isAlwaysMarkNsfw($i);
+	}
+
+	function isDisplaySensitiveForced(): boolean {
+		return isSensitiveForced(options.getSensitiveAccount?.());
+	}
+
+	function isItemSensitive(item: UploaderItem): boolean {
+		return isDisplaySensitiveForced() || (item.isSensitive ?? false);
 	}
 
 	function initializeFile(file: File) {
@@ -163,7 +186,7 @@ export function useUploader(options: {
 			watermarkPreset,
 			watermarkLayers: watermarkPreset?.layers ?? null,
 			imageFrameParams: null,
-			isSensitive: isSensitiveForced(),
+			isSensitive: false,
 			file: markRaw(file),
 			objectUrl,
 		});
@@ -231,11 +254,11 @@ export function useUploader(options: {
 				type: 'switch',
 				text: i18n.ts.sensitive,
 				icon: 'ti ti-eye-exclamation',
-				disabled: isSensitiveForced(),
+				disabled: isDisplaySensitiveForced(),
 				ref: computed({
-					get: () => isSensitiveForced() || (item.isSensitive ?? false),
+					get: () => isItemSensitive(item),
 					set: (value) => {
-						if (isSensitiveForced()) return;
+						if (isDisplaySensitiveForced()) return;
 						item.isSensitive = value;
 					},
 				}),
@@ -589,7 +612,7 @@ export function useUploader(options: {
 			maxFileSizeMb: account?.maxFileSizeMb,
 			name: getUploadName(item),
 			folderId: account?.token == null && options.folderId === undefined ? prefer.s.uploadFolder : options.folderId,
-			isSensitive: isSensitiveForced() || (item.isSensitive ?? false),
+			isSensitive: isSensitiveForced(account) || (item.isSensitive ?? false),
 			caption: item.caption ?? null,
 			onProgress: (progress) => {
 				if (item.progress == null) {
@@ -860,6 +883,7 @@ export function useUploader(options: {
 		dispose,
 		upload,
 		getMenu,
+		isItemSensitive,
 		uploading: computed(() => items.value.some(item => item.uploading)),
 		readyForUpload: computed(() => items.value.length > 0 && items.value.some(item => item.uploaded == null) && !items.value.some(item => item.uploading || item.preprocessing)),
 		allItemsUploaded: computed(() => items.value.every(item => item.uploaded != null)),

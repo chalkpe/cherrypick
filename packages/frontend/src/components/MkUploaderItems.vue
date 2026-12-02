@@ -23,7 +23,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<div :class="$style.itemThumbnail" :style="{ backgroundImage: `url(${ displayItem.item.thumbnail })` }" @click="onThumbnailClick(displayItem.item, $event)"></div>
 			<div :class="$style.itemBody">
 				<div>
-					<i v-if="displayItem.item.isSensitive" style="color: var(--MI_THEME-warn); margin-right: 0.5em;" class="ti ti-eye-exclamation"></i>
+					<i v-if="isItemSensitive ? isItemSensitive(displayItem.item) : displayItem.item.isSensitive" style="color: var(--MI_THEME-warn); margin-right: 0.5em;" class="ti ti-eye-exclamation"></i>
 					<MkCondensedLine :minScale="2 / 3">
 						<span>{{ displayItem.nameParts.baseName }}</span>
 						<span v-if="displayItem.nameParts.extension != null" style="opacity: 0.5;">{{ displayItem.nameParts.extension }}</span>
@@ -62,6 +62,8 @@ import type { Content } from '@/components/MkLightbox.item.vue';
 
 const props = defineProps<{
 	items: UploaderItem[];
+	// 업로드 계정의 강제 민감 표시까지 반영한 판정. 지정하지 않으면 항목 자체의 값을 쓴다.
+	isItemSensitive?: (item: UploaderItem) => boolean;
 }>();
 
 const displayItems = computed(() => props.items.map(item => ({

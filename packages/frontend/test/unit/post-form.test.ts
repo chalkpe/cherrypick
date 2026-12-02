@@ -27,6 +27,7 @@ const { fakeMe } = vi.hoisted(() => ({
 		isAdmin: false,
 		isModerator: false,
 		notesCount: 0,
+		alwaysMarkNsfw: false,
 		policies: {
 			scheduledNoteLimit: 0,
 			noteDraftLimit: 0,
@@ -113,6 +114,7 @@ describe.each([
 		localStorage.clear();
 		fakeMe.noteVisibilityLimit = 'none';
 		fakeMe.isSilenced = false;
+		fakeMe.alwaysMarkNsfw = false;
 		prefer.s.postFormVisibilityHotkey = false;
 		prefer.s.keepCw = true;
 		prefer.s.showPreview = false;
@@ -153,6 +155,38 @@ describe.each([
 		finish(driveFile);
 		await waitFor(() => assert.exists(form.container.querySelector(`[data-id="${driveFile.id}"]`)));
 		assert.isFalse(form.container.querySelector('header button img')!.closest('button')!.disabled);
+	});
+
+	describe.each([
+		{ name: '로그인 계정만 강제이면 다른 계정으로 게시할 때 끌 수 있고 요청은 isSensitive: false', meForced: true, alternateForced: false },
+		{ name: '게시 계정만 강제이면 업로드 전 표시가 켜지고 요청은 isSensitive: true', meForced: false, alternateForced: true },
+	])('민감 표시 강제는 업로드 계정 기준: $name', ({ meForced, alternateForced }) => {
+		test('menu upload', async () => {
+			fakeMe.alwaysMarkNsfw = meForced;
+			const alternate = { ...fakeMe, id: 'alternate', alwaysMarkNsfw: alternateForced, policies: { ...fakeMe.policies, maxFileSizeMb: 12 } } as unknown as Misskey.entities.MeDetailed;
+			vi.spyOn(accounts, 'getAccounts').mockReturnValue([{ host: 'local.test', id: alternate.id, username: alternate.username, token: 'selected-session' }]);
+			vi.spyOn(accounts, 'getAccountMenu').mockImplementation(async ({ onChoose }) => [{
+				type: 'button', text: 'Alternate', action: () => onChoose?.(alternate),
+			}]);
+			const menu = vi.spyOn(os, 'popupMenu').mockResolvedValue();
+			vi.spyOn(os, 'chooseFileFromPc').mockResolvedValue([new File(['contents'], 'attachment.txt', { type: 'text/plain' })]);
+			vi.mocked(uploadFile).mockReturnValue({ filePromise: new Promise(() => {}), abort: vi.fn() });
+			const form = renderPostForm();
+			await fireEvent.click(form.container.querySelector('textarea')!);
+			await chooseAccountMenuItem(form, menu, 'Alternate');
+			await fireEvent.click(form.container.querySelector('.ti-photo-plus')!.closest('button')!);
+			await waitFor(() => assert.exists(form.container.querySelector('[class*="itemThumbnail"]')));
+
+			assert.equal(!!form.container.querySelector('[class*="itemBody"] .ti-eye-exclamation'), alternateForced, 'the badge follows the upload account');
+			await fireEvent.click(form.container.querySelector('[class*="itemActionWrapper"] button')!);
+			const sw = menu.mock.lastCall![0].find(item => item != null && 'text' in item && item.text === i18n.ts.sensitive);
+			if (sw == null || !('disabled' in sw)) assert.fail('The upload menu offers the sensitive switch');
+			assert.equal(sw.disabled, alternateForced);
+
+			await chooseUploadMenuItem(form, menu, i18n.ts.upload);
+			assert.propertyVal(vi.mocked(uploadFile).mock.lastCall?.[1], 'token', 'selected-session');
+			assert.propertyVal(vi.mocked(uploadFile).mock.lastCall?.[1], 'isSensitive', alternateForced);
+		});
 	});
 
 	test('skips a removed waiting item and uploads the remaining item in order', async () => {
