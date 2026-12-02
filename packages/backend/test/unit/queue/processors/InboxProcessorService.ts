@@ -105,6 +105,7 @@ async function setupFixture() {
 				useValue: {
 					logger: {
 						createSubLogger: () => ({
+							isLevelEnabled: () => false,
 							debug: vi.fn(),
 							info: vi.fn(),
 							warn: vi.fn(),
