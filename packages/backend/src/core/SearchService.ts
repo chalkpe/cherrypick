@@ -273,7 +273,7 @@ export class SearchService {
 		}
 
 		if (isPgroonga) {
-			query.andWhere('(note.text &@~ :q OR note.cw &@~ :q)', { q });
+			query.andWhere('(note.text &@~ :q OR note.cw &@~ CAST(:q AS varchar))', { q });
 		} else {
 			query.andWhere('(LOWER(note.text) LIKE :q OR LOWER(note.cw) LIKE :q)', { q: `%${ sqlLikeEscape(q.toLowerCase()) }%` });
 		}
