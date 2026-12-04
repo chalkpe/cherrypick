@@ -26,7 +26,7 @@ async function createServer(options: ServerOptions = {}) {
 	const config = { maxFileSize: 1024 * 1024, ...options.upstream };
 	const me = { id: 'user', isSuspended: false };
 	const authenticate = options.authenticate ?? (async () => [null, null, null]);
-	const clientService = new MastodonClientService(config as never, { authenticate } as never);
+	const clientService = new MastodonClientService(config as never, { authenticate } as never, { updateLastActiveDate: async () => {} } as never);
 	const logged: unknown[] = [];
 	const service = new MastodonApiServerService(
 		{} as never,
