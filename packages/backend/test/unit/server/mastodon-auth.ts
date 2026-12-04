@@ -13,7 +13,7 @@ describe('Mastodon account suspension', () => {
 	test.each(['native', 'app', 'flash'])('rejects suspended accounts using %s tokens for direct operations', async kind => {
 		const me = { id: 'user', isSuspended: true };
 		const auth = { authenticate: async () => [me, kind === 'app' ? { permission: ['read:account'] } : null, kind === 'flash' ? { permissions: ['read:account'] } : null] };
-		const client = new MastodonClientService({} as never, auth as never);
+		const client = new MastodonClientService({} as never, auth as never, { updateLastActiveDate: async () => {} } as never);
 		await expect(client.requireAuth({ headers: {} } as FastifyRequest, 'read:account')).rejects.toMatchObject({
 			code: 'YOUR_ACCOUNT_SUSPENDED', kind: 'permission',
 		});
@@ -22,7 +22,7 @@ describe('Mastodon account suspension', () => {
 	test('allows an active account with the required permission', async () => {
 		const me = { id: 'user', isSuspended: false };
 		const auth = { authenticate: async () => [me, { permission: ['read:account'] }, null] };
-		const client = new MastodonClientService({} as never, auth as never);
+		const client = new MastodonClientService({} as never, auth as never, { updateLastActiveDate: async () => {} } as never);
 		await expect(client.requireAuth({ headers: {} } as FastifyRequest, 'read:account')).resolves.toBe(me);
 		await expect(client.requireAuth({ headers: {} } as FastifyRequest, 'write:account')).rejects.toMatchObject({ code: 'PERMISSION_DENIED' });
 	});

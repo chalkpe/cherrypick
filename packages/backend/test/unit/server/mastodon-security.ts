@@ -25,7 +25,7 @@ describe('Mastodon filter write permissions', () => {
 		const me = { id: 'user', isSuspended: false };
 		let permissions = ['read:account'];
 		const auth = { authenticate: async () => [me, { permission: permissions }, null] };
-		const client = new MastodonClientService({} as never, auth as never);
+		const client = new MastodonClientService({} as never, auth as never, { updateLastActiveDate: async () => {} } as never);
 		const stored = new Map<string, string>();
 		const redis = {
 			hvals: async () => [...stored.values()],
@@ -73,6 +73,7 @@ describe('Mastodon media request amplification', () => {
 		const client = new MastodonClientService(
 			{ url: address.origin, port: Number(address.port) } as never,
 			{ authenticate: async () => [null, null, null] } as never,
+			{ updateLastActiveDate: async () => {} } as never,
 		);
 		const app = server();
 		new ApiStatusMastodon({} as never, client, {} as never, {} as never).register(app);

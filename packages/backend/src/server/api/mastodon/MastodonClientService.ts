@@ -8,18 +8,53 @@ import { Inject, Injectable } from '@nestjs/common';
 import { DI } from '@/di-symbols.js';
 import type { Config } from '@/config.js';
 import { MiLocalUser } from '@/models/User.js';
+import { UserService } from '@/core/UserService.js';
 import { AuthenticateService, AuthenticationError } from '@/server/api/AuthenticateService.js';
 import { ApiError } from '@/server/api/error.js';
 import type { FastifyRequest } from 'fastify';
 
+/**
+ * Same interval as the streaming API uses to record the activity of a connected user.
+ */
+const ACTIVITY_INTERVAL = 1000 * 60 * 5;
+
 @Injectable()
 export class MastodonClientService {
+	/**
+	 * When the activity of each user was last recorded.
+	 */
+	private readonly lastActivity = new Map<string, number>();
+
 	constructor(
 		@Inject(DI.config)
 		private readonly config: Config,
 
 		private readonly authenticateService: AuthenticateService,
+		private readonly userService: UserService,
 	) {}
+
+	/**
+	 * Mastodon clients do not connect to the Misskey streaming API, which is what keeps users from hibernating.
+	 * Without this, the home timeline of a user who only uses Mastodon clients stops receiving notes after 50 days.
+	 * Writes at most once per interval for each user, without making the request wait, and retries on the next request when the write fails.
+	 */
+	private recordActivity(me: MiLocalUser | null): void {
+		if (me == null || me.isSuspended) return;
+
+		const now = Date.now();
+		const last = this.lastActivity.get(me.id);
+		if (last != null && now - last < ACTIVITY_INTERVAL) return;
+
+		// Forget users who have not been seen for an interval, so the map does not grow forever
+		for (const [id, time] of this.lastActivity) {
+			if (now - time >= ACTIVITY_INTERVAL) this.lastActivity.delete(id);
+		}
+
+		this.lastActivity.set(me.id, now);
+		this.userService.updateLastActiveDate(me).catch(() => {
+			if (this.lastActivity.get(me.id) === now) this.lastActivity.delete(me.id);
+		});
+	}
 
 	/**
 	 * Gets the authenticated user and API client for a request.
@@ -39,6 +74,7 @@ export class MastodonClientService {
 	public async getAuth(request: FastifyRequest, accessToken?: string | null): Promise<MiLocalUser | null> {
 		accessToken = accessToken !== undefined ? accessToken : getAccessToken(request);
 		const [me] = await this.authenticateService.authenticate(accessToken);
+		this.recordActivity(me);
 		return me;
 	}
 
@@ -71,6 +107,7 @@ export class MastodonClientService {
 			});
 		}
 
+		this.recordActivity(me);
 		return me;
 	}
 

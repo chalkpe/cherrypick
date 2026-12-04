@@ -75,7 +75,7 @@ describe('Mastodon status context of a thread', () => {
 				: Array.from({ length: 3 }, (_, i) => note(`${String(body.noteId)}-${i}`, { replyId: body.noteId, repliesCount: 0 })),
 			'notes/conversation': () => Array.from({ length: 100 }, (_, i) => note(`a${String(i).padStart(3, '0')}`)),
 		});
-		const client = new MastodonClientService(upstream.config as never, { authenticate: async () => signedIn(token) } as never);
+		const client = new MastodonClientService(upstream.config as never, { authenticate: async () => signedIn(token) } as never, { updateLastActiveDate: async () => {} } as never);
 		const converted: number[] = [];
 		const converters = { convertStatuses: async (statuses: unknown[]) => { converted.push(statuses.length); return statuses; } };
 		const app = createApp();
@@ -115,7 +115,7 @@ describe('Mastodon status visibility', () => {
 			'notes/create': () => ({ createdNote: note('created') }),
 			'notes/drafts/create': () => ({ createdDraft: { id: 'draft', text: 'hello', fileIds: [], files: [], visibility: 'followers', scheduledAt: Date.now() + 3600 * 1000 } }),
 		});
-		const client = new MastodonClientService(upstream.config as never, { authenticate: signedIn } as never);
+		const client = new MastodonClientService(upstream.config as never, { authenticate: signedIn } as never, { updateLastActiveDate: async () => {} } as never);
 		const converters = { convertStatus: async (status: { id: string }) => ({ id: status.id }) };
 		const preferences = { getDefaultVisibility: async () => 'unlisted' };
 		const app = createApp();
@@ -183,7 +183,7 @@ describe('Mastodon list members', () => {
 			'users/lists/push': () => ({}),
 			'users/lists/pull': () => ({}),
 		});
-		const client = new MastodonClientService(upstream.config as never, { authenticate: signedIn } as never);
+		const client = new MastodonClientService(upstream.config as never, { authenticate: signedIn } as never, { updateLastActiveDate: async () => {} } as never);
 		const roleService = { getUserPolicies: async () => ({ userEachUserListsLimit: limit }) };
 		const app = createApp();
 		new ApiTimelineMastodon(client, {} as never, roleService as never).register(app);
@@ -237,7 +237,7 @@ describe('Mastodon responses that are not converted by the server', () => {
 			'notes/reactions/delete': () => ({}),
 			'notes/delete': () => ({}),
 		});
-		const client = new MastodonClientService(upstream.config as never, { authenticate: signedIn } as never);
+		const client = new MastodonClientService(upstream.config as never, { authenticate: signedIn } as never, { updateLastActiveDate: async () => {} } as never);
 		const app = createApp();
 		new ApiStatusMastodon({} as never, client, {} as never, { getDefaultVisibility: async () => 'public' } as never).register(app);
 		const headers = { authorization: 'Bearer token' };
