@@ -1253,6 +1253,14 @@ describe('ChatService chat federation delivery', () => {
 	});
 });
 
+// 실제 ApInboxService처럼 필드 초기화 값을 갖춘 대역을 만든다.
+function createInboxService(deps: Record<string, unknown>): ApInboxService {
+	return Object.assign(Object.create(ApInboxService.prototype), {
+		staleActorRefreshes: new Set<string>(),
+		...deps,
+	});
+}
+
 describe('ApInboxService chat activity routing', () => {
 	function createInbox() {
 		const actor = { id: 'remote-user', uri: 'https://remote.test/users/remote-user', host: 'remote.test' };
@@ -1295,7 +1303,7 @@ describe('ApInboxService chat activity routing', () => {
 		};
 		const chatRoomsRepository = { findOneBy: vi.fn().mockResolvedValue({ id: 'r1', uri: 'https://remote.test/chat/rooms/r1' }) };
 		const apPersonService = { resolvePerson: vi.fn(async (uri: string) => uri === localUser.uri ? localUser : null) };
-		const inbox = Object.assign(Object.create(ApInboxService.prototype), {
+		const inbox = createInboxService({
 			config: { url: 'https://local.test' },
 			chatService,
 			chatRosterService: chatRosterOver(forgetfulRedis()),
@@ -2326,7 +2334,7 @@ describe('chat custom emoji federation', () => {
 			userBlockingService: { checkBlocked: async () => false },
 		}) as ChatService;
 		const extractEmojis = vi.fn(async () => []);
-		const inbox = Object.assign(Object.create(ApInboxService.prototype), {
+		const inbox = createInboxService({
 			chatService,
 			apNoteService: { extractEmojis },
 			apResolverService: { createResolver: async () => ({ resolve: async (object: unknown) => object }) },

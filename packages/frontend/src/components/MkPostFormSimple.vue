@@ -112,7 +112,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<MkTip k="postFormUploader" style="margin-bottom: 10px;">
 			{{ i18n.ts._postForm.uploaderTip }}
 		</MkTip>
-		<MkUploaderItems :items="uploader.items.value" @showMenu="(item, ev) => showPerUploadItemMenu(item, ev)" @showMenuViaContextmenu="(item, ev) => showPerUploadItemMenuViaContextmenu(item, ev)"/>
+		<MkUploaderItems :items="uploader.items.value" :isItemSensitive="uploader.isItemSensitive" @showMenu="(item, ev) => showPerUploadItemMenu(item, ev)" @showMenuViaContextmenu="(item, ev) => showPerUploadItemMenuViaContextmenu(item, ev)"/>
 	</div>
 	<MkPollEditor v-if="poll && !props.updateMode && showForm" :key="draftRestoreVersion" v-model="poll" @destroyed="poll = null"/>
 	<MkScheduledNoteDelete v-if="scheduledNoteDelete" :key="draftRestoreVersion" v-model="scheduledNoteDelete" @destroyed="scheduledNoteDelete = null"/>
@@ -198,7 +198,7 @@ import { getPluginHandlers } from '@/plugin.js';
 import { DI } from '@/di.js';
 import { globalEvents } from '@/events.js';
 import { checkDragDataType, getDragData } from '@/drag-and-drop.js';
-import { useUploader } from '@/composables/use-uploader.js';
+import { useUploader, isAlwaysMarkNsfw } from '@/composables/use-uploader.js';
 import { startTour } from '@/utility/tour.js';
 import { closeTip } from '@/tips.js';
 import { haptic } from '@/utility/haptic.js';
@@ -303,6 +303,8 @@ const scheduledDeleteAt = computed(() => {
 
 const uploader = useUploader({
 	multiple: true,
+	// 업로드 전 화면의 민감 표시도 게시 계정(= 업로드 계정) 기준으로 판정한다
+	getSensitiveAccount: () => ({ alwaysMarkNsfw: isAlwaysMarkNsfw(postAccount.value ?? $i) }),
 });
 
 onUnmounted(() => {
@@ -1134,7 +1136,7 @@ function getUploadAccount(): UploadAccount | null {
 	const token = getAttachmentAccountToken();
 	if (token === null) return null;
 	const account = postAccount.value ?? $i;
-	return { id: account.id, token, maxFileSizeMb: account.policies.maxFileSizeMb };
+	return { id: account.id, token, maxFileSizeMb: account.policies.maxFileSizeMb, alwaysMarkNsfw: isAlwaysMarkNsfw(account) };
 }
 
 async function uploadFiles(account: UploadAccount): Promise<boolean> {

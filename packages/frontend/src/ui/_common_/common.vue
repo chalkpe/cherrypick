@@ -15,7 +15,6 @@ SPDX-License-Identifier: AGPL-3.0-only
 		:class="$style.menuDrawerBg"
 		class="_modalBg"
 		@click="drawerMenuShowing = false"
-		@touchstart.passive="drawerMenuShowing = false"
 	></div>
 </Transition>
 
@@ -42,7 +41,6 @@ SPDX-License-Identifier: AGPL-3.0-only
 		:class="$style.widgetsDrawerBg"
 		class="_modalBg"
 		@click="widgetsShowing = false"
-		@touchstart.passive="widgetsShowing = false"
 	></div>
 </Transition>
 

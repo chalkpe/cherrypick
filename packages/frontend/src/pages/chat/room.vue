@@ -1336,8 +1336,8 @@ watch(() => split.value && voiceInOwnTab.value && chatOpen.value, open => {
 		sheetReturnFocus = window.document.activeElement instanceof HTMLElement ? window.document.activeElement : null;
 		// inert にするのはこのページの中 (ステージ) だけ。暗くするのもステージの上だけなので、見えているヘッダーやナビゲーションは使える
 		const boundary = chatTabEl.value;
-		const backdropTrap = sheetBackdropEl.value ? focusTrap(sheetBackdropEl.value, true, boundary) : null;
-		const paneTrap = focusTrap(chatPaneEl.value, true, boundary);
+		const backdropTrap = sheetBackdropEl.value ? focusTrap(sheetBackdropEl.value, { hasInteractionWithOtherFocusTrappedEls: true, boundary }) : null;
+		const paneTrap = focusTrap(chatPaneEl.value, { hasInteractionWithOtherFocusTrappedEls: true, boundary });
 		sheetTrap = { release: () => { backdropTrap?.release(); paneTrap.release(); } };
 		// キーボードではすぐ書けるよう入力欄へ。触って操作する端末では、開いただけでソフトウェアキーボードが出ないよう閉じるボタンへ
 		const textarea = isTouchUsing ? null : chatPaneEl.value.querySelector<HTMLElement>('textarea');
