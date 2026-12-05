@@ -36,7 +36,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 						<button class="_button dragHandle" draggable="true" tabindex="-1" :aria-label="i18n.ts.dragToReorder" @dragstart.stop="dragStart"><i class="ti ti-grip-vertical" aria-hidden="true"></i></button>
 						<button v-if="collapsibleTitles && entry.group.foldable" class="_button titleButton" :aria-expanded="entry.group.expanded !== false" @click="emit('toggleGroup', entry.index)">
 							<span class="titleText">{{ entry.group.title }}</span>
-							<span v-if="entry.group.indicated" class="itemIndicator titleIndicator" :class="{ _blink: entry.group.pulsing !== false }"><i class="_indicatorCircle"></i></span>
+							<span v-if="entry.group.indicated" class="itemIndicator titleIndicator" :class="{ _blinkingIndicator: entry.group.pulsing !== false }"><i class="_indicatorCircle"></i></span>
 							<span class="titleDivider"></span>
 							<i class="ti" :class="entry.group.expanded !== false ? 'ti-chevron-up' : 'ti-chevron-down'" aria-hidden="true"></i>
 						</button>
@@ -50,21 +50,21 @@ SPDX-License-Identifier: AGPL-3.0-only
 									<span v-if="item.icon" class="icon"><i :class="item.icon" class="ti-fw"></i></span>
 									<span class="text">{{ item.text }}</span>
 								</span>
-								<span v-if="'indicated' in item && item.indicated" class="itemIndicator" :class="{ _blink: item.pulsing !== false }"><i class="_indicatorCircle"></i></span>
+								<span v-if="'indicated' in item && item.indicated" class="itemIndicator" :class="{ _blinkingIndicator: item.pulsing !== false }"><i class="_indicatorCircle"></i></span>
 							</a>
 							<button v-else-if="item.type === 'button'" class="_button item" :class="{ danger: item.danger, active: item.active }" :disabled="item.active" :aria-current="item.ariaCurrent" @click="ev => item.action(ev)">
 								<span>
 									<span v-if="item.icon" class="icon"><i :class="item.icon" class="ti-fw"></i></span>
 									<span class="text">{{ item.text }}</span>
 								</span>
-								<span v-if="item.indicated" class="itemIndicator" :class="{ _blink: item.pulsing !== false }"><i class="_indicatorCircle"></i></span>
+								<span v-if="item.indicated" class="itemIndicator" :class="{ _blinkingIndicator: item.pulsing !== false }"><i class="_indicatorCircle"></i></span>
 							</button>
 							<MkA v-else :to="item.to" :aria-current="item.ariaCurrent" class="_button item" :class="{ danger: item.danger, active: item.active }">
 								<span>
 									<span v-if="item.icon" class="icon"><i :class="item.icon" class="ti-fw"></i></span>
 									<span class="text">{{ item.text }}</span>
 								</span>
-								<span v-if="item.indicated" class="itemIndicator" :class="{ _blink: item.pulsing !== false }"><i class="_indicatorCircle"></i></span>
+								<span v-if="item.indicated" class="itemIndicator" :class="{ _blinkingIndicator: item.pulsing !== false }"><i class="_indicatorCircle"></i></span>
 							</MkA>
 						</template>
 					</div>
@@ -86,21 +86,21 @@ SPDX-License-Identifier: AGPL-3.0-only
 										<span v-if="itemEntry.item.icon" class="icon"><i :class="itemEntry.item.icon" class="ti-fw"></i></span>
 										<span class="text">{{ itemEntry.item.text }}</span>
 									</span>
-									<span v-if="'indicated' in itemEntry.item && itemEntry.item.indicated" class="itemIndicator" :class="{ _blink: itemEntry.item.pulsing !== false }"><i class="_indicatorCircle"></i></span>
+									<span v-if="'indicated' in itemEntry.item && itemEntry.item.indicated" class="itemIndicator" :class="{ _blinkingIndicator: itemEntry.item.pulsing !== false }"><i class="_indicatorCircle"></i></span>
 								</a>
 								<button v-else-if="itemEntry.item.type === 'button'" class="_button item" :class="{ danger: itemEntry.item.danger, active: itemEntry.item.active }" :disabled="itemEntry.item.active" :aria-current="itemEntry.item.ariaCurrent" @click="ev => invokeAction(itemEntry.item, ev)">
 									<span>
 										<span v-if="itemEntry.item.icon" class="icon"><i :class="itemEntry.item.icon" class="ti-fw"></i></span>
 										<span class="text">{{ itemEntry.item.text }}</span>
 									</span>
-									<span v-if="itemEntry.item.indicated" class="itemIndicator" :class="{ _blink: itemEntry.item.pulsing !== false }"><i class="_indicatorCircle"></i></span>
+									<span v-if="itemEntry.item.indicated" class="itemIndicator" :class="{ _blinkingIndicator: itemEntry.item.pulsing !== false }"><i class="_indicatorCircle"></i></span>
 								</button>
 								<MkA v-else :to="itemEntry.item.to" :draggable="false" :aria-current="itemEntry.item.ariaCurrent" class="_button item" :class="{ danger: itemEntry.item.danger, active: itemEntry.item.active }">
 									<span>
 										<span v-if="itemEntry.item.icon" class="icon"><i :class="itemEntry.item.icon" class="ti-fw"></i></span>
 										<span class="text">{{ itemEntry.item.text }}</span>
 									</span>
-									<span v-if="itemEntry.item.indicated" class="itemIndicator" :class="{ _blink: itemEntry.item.pulsing !== false }"><i class="_indicatorCircle"></i></span>
+									<span v-if="itemEntry.item.indicated" class="itemIndicator" :class="{ _blinkingIndicator: itemEntry.item.pulsing !== false }"><i class="_indicatorCircle"></i></span>
 								</MkA>
 							</div>
 						</template>
@@ -112,7 +112,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<div v-for="(group, groupIndex) in def" :key="group.id ?? groupIndex" class="group" :data-chat-section-id="group.id">
 			<button v-if="group.title && collapsibleTitles && group.foldable" class="_button titleButton" :aria-expanded="group.expanded !== false" @click="emit('toggleGroup', groupIndex)">
 				<span class="titleText">{{ group.title }}</span>
-				<span v-if="group.indicated" class="itemIndicator titleIndicator" :class="{ _blink: group.pulsing !== false }"><i class="_indicatorCircle"></i></span>
+				<span v-if="group.indicated" class="itemIndicator titleIndicator" :class="{ _blinkingIndicator: group.pulsing !== false }"><i class="_indicatorCircle"></i></span>
 				<span class="titleDivider"></span>
 				<i class="ti" :class="group.expanded !== false ? 'ti-chevron-up' : 'ti-chevron-down'" aria-hidden="true"></i>
 			</button>
@@ -125,21 +125,21 @@ SPDX-License-Identifier: AGPL-3.0-only
 							<span v-if="item.icon" class="icon"><i :class="item.icon" class="ti-fw"></i></span>
 							<span class="text">{{ item.text }}</span>
 						</span>
-						<span v-if="'indicated' in item && item.indicated" class="itemIndicator" :class="{ _blink: item.pulsing !== false }"><i class="_indicatorCircle"></i></span>
+						<span v-if="'indicated' in item && item.indicated" class="itemIndicator" :class="{ _blinkingIndicator: item.pulsing !== false }"><i class="_indicatorCircle"></i></span>
 					</a>
 					<button v-else-if="item.type === 'button'" class="_button item" :class="{ danger: item.danger, active: item.active }" :disabled="item.active" :aria-current="item.ariaCurrent" @click="ev => item.action(ev)">
 						<span>
 							<span v-if="item.icon" class="icon"><i :class="item.icon" class="ti-fw"></i></span>
 							<span class="text">{{ item.text }}</span>
 						</span>
-						<span v-if="item.indicated" class="itemIndicator" :class="{ _blink: item.pulsing !== false }"><i class="_indicatorCircle"></i></span>
+						<span v-if="item.indicated" class="itemIndicator" :class="{ _blinkingIndicator: item.pulsing !== false }"><i class="_indicatorCircle"></i></span>
 					</button>
 					<MkA v-else :to="item.to" :aria-current="item.ariaCurrent" class="_button item" :class="{ danger: item.danger, active: item.active }">
 						<span>
 							<span v-if="item.icon" class="icon"><i :class="item.icon" class="ti-fw"></i></span>
 							<span class="text">{{ item.text }}</span>
 						</span>
-						<span v-if="item.indicated" class="itemIndicator" :class="{ _blink: item.pulsing !== false }"><i class="_indicatorCircle"></i></span>
+						<span v-if="item.indicated" class="itemIndicator" :class="{ _blinkingIndicator: item.pulsing !== false }"><i class="_indicatorCircle"></i></span>
 					</MkA>
 				</template>
 			</div>
@@ -161,21 +161,21 @@ SPDX-License-Identifier: AGPL-3.0-only
 								<span v-if="entry.item.icon" class="icon"><i :class="entry.item.icon" class="ti-fw"></i></span>
 								<span class="text">{{ entry.item.text }}</span>
 							</span>
-							<span v-if="'indicated' in entry.item && entry.item.indicated" class="itemIndicator" :class="{ _blink: entry.item.pulsing !== false }"><i class="_indicatorCircle"></i></span>
+							<span v-if="'indicated' in entry.item && entry.item.indicated" class="itemIndicator" :class="{ _blinkingIndicator: entry.item.pulsing !== false }"><i class="_indicatorCircle"></i></span>
 						</a>
 						<button v-else-if="entry.item.type === 'button'" class="_button item" :class="{ danger: entry.item.danger, active: entry.item.active }" :disabled="entry.item.active" :aria-current="entry.item.ariaCurrent" @click="ev => invokeAction(entry.item, ev)">
 							<span>
 								<span v-if="entry.item.icon" class="icon"><i :class="entry.item.icon" class="ti-fw"></i></span>
 								<span class="text">{{ entry.item.text }}</span>
 							</span>
-							<span v-if="entry.item.indicated" class="itemIndicator" :class="{ _blink: entry.item.pulsing !== false }"><i class="_indicatorCircle"></i></span>
+							<span v-if="entry.item.indicated" class="itemIndicator" :class="{ _blinkingIndicator: entry.item.pulsing !== false }"><i class="_indicatorCircle"></i></span>
 						</button>
 						<MkA v-else :to="entry.item.to" :draggable="false" :aria-current="entry.item.ariaCurrent" class="_button item" :class="{ danger: entry.item.danger, active: entry.item.active }">
 							<span>
 								<span v-if="entry.item.icon" class="icon"><i :class="entry.item.icon" class="ti-fw"></i></span>
 								<span class="text">{{ entry.item.text }}</span>
 							</span>
-							<span v-if="entry.item.indicated" class="itemIndicator" :class="{ _blink: entry.item.pulsing !== false }"><i class="_indicatorCircle"></i></span>
+							<span v-if="entry.item.indicated" class="itemIndicator" :class="{ _blinkingIndicator: entry.item.pulsing !== false }"><i class="_indicatorCircle"></i></span>
 						</MkA>
 					</div>
 				</template>
@@ -201,7 +201,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 						<span style="word-break: break-word;">{{ item.label }}</span>
 					</template>
 				</span>
-				<span v-if="'indicated' in item && item.indicated" class="itemIndicator _blink"><i class="_indicatorCircle"></i></span>
+				<span v-if="'indicated' in item && item.indicated" class="itemIndicator _blinkingIndicator"><i class="_indicatorCircle"></i></span>
 			</MkA>
 		</div>
 	</template>
