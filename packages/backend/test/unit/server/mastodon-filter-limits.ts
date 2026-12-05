@@ -29,7 +29,7 @@ async function setup() {
 
 	const me = { id: 'user', isSuspended: false };
 	const auth = { authenticate: async () => [me, { permission: ['read:account', 'write:account'] }, null] };
-	const client = new MastodonClientService({ url: address.origin, port: Number(address.port) } as never, auth as never);
+	const client = new MastodonClientService({ url: address.origin, port: Number(address.port) } as never, auth as never, { updateLastActiveDate: async () => {} } as never);
 	const stored = new Map<string, string>();
 	const redis = {
 		hvals: async () => [...stored.values()],
