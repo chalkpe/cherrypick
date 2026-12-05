@@ -63,7 +63,7 @@ test('멘션 없는 미읽음은 정적으로 표시한다', () => {
 
 	const chat = container.querySelector('.ti-messages')!.closest('button')!;
 	expect(chat.querySelector('._indicatorCircle')).not.toBeNull();
-	expect(chat.querySelector('._blink')).toBeNull();
+	expect(chat.querySelector('._blinkingIndicator')).toBeNull();
 });
 
 test.each([
