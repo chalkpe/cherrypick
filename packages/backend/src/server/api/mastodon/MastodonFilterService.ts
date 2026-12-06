@@ -31,7 +31,7 @@ const ALL_CONTEXTS = ['home', 'notifications', 'public', 'thread', 'account'];
 
 const MAX_TITLE_LENGTH = 256;
 const MAX_FILTERS_PER_USER = 200;
-const MAX_KEYWORDS_PER_FILTER = 200;
+export const MAX_KEYWORDS_PER_FILTER = 200;
 
 interface StoredKeyword {
 	id: string;
