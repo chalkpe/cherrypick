@@ -9,7 +9,9 @@ import * as assert from 'assert';
 import * as fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname } from 'node:path';
-import { describe, beforeAll, beforeEach, test, vi } from 'vitest';
+import { setImmediate } from 'node:timers/promises';
+import { describe, beforeAll, beforeEach, afterEach, test, vi } from 'vitest';
+import type { MockInstance } from 'vitest';
 import { Test } from '@nestjs/testing';
 
 import { MockResolver } from '../misc/mock-resolver.js';
@@ -28,8 +30,10 @@ import { GlobalModule } from '@/GlobalModule.js';
 import { CoreModule } from '@/core/CoreModule.js';
 import { FederatedInstanceService } from '@/core/FederatedInstanceService.js';
 import { LoggerService } from '@/core/LoggerService.js';
+import { CacheService } from '@/core/CacheService.js';
+import { GlobalEventService } from '@/core/GlobalEventService.js';
 import { HttpRequestService } from '@/core/HttpRequestService.js';
-import { MiMeta, MiNote, NotesRepository, UserProfilesRepository } from '@/models/_.js';
+import { MiMeta, MiNote, NotesRepository, UserProfilesRepository, UsersRepository } from '@/models/_.js';
 import { DI } from '@/di-symbols.js';
 import { secureRndstr } from '@/misc/secure-rndstr.js';
 import { StatusError } from '@/misc/status-error.js';
@@ -97,6 +101,7 @@ async function createRandomRemoteUser(
 }
 
 describe('ActivityPub', () => {
+	let usersRepository: UsersRepository;
 	let userProfilesRepository: UserProfilesRepository;
 	let notesRepository: NotesRepository;
 	let imageService: ApImageService;
@@ -107,6 +112,8 @@ describe('ActivityPub', () => {
 	let apResolverService: ApResolverService;
 	let httpRequestService: HttpRequestService;
 	let jsonLdService: JsonLdService;
+	let cacheService: CacheService;
+	let globalEventService: GlobalEventService;
 	let resolver: MockResolver;
 
 	const metaInitial = {
@@ -153,6 +160,7 @@ describe('ActivityPub', () => {
 		await app.init();
 		app.enableShutdownHooks();
 
+		usersRepository = app.get(DI.usersRepository);
 		userProfilesRepository = app.get(DI.userProfilesRepository);
 		notesRepository = app.get(DI.notesRepository);
 
@@ -164,6 +172,8 @@ describe('ActivityPub', () => {
 		httpRequestService = app.get<HttpRequestService>(HttpRequestService);
 		imageService = app.get<ApImageService>(ApImageService);
 		jsonLdService = app.get<JsonLdService>(JsonLdService);
+		cacheService = app.get<CacheService>(CacheService);
+		globalEventService = app.get<GlobalEventService>(GlobalEventService);
 		resolver = new MockResolver(await app.resolve<LoggerService>(LoggerService));
 
 		// Prevent ApPersonService from fetching instance, as it causes Jest import-after-test error
@@ -569,6 +579,167 @@ describe('ActivityPub', () => {
 			assert.strictEqual(stored.renoteId, storedQuote.id);
 			assert.strictEqual(fetch.mock.calls.filter(([url]) => url === quoted.id).length, 1);
 			await assert.rejects(realResolver.resolveNote(quoted.id), { id: '0dc86cf6-7cd6-4e56-b1e6-5903d62d7ea5' });
+		});
+	});
+
+	describe('Stale note author refresh', () => {
+		const oneDayMillis = 1000 * 60 * 60 * 24;
+		let updatePerson: MockInstance<ApPersonService['updatePerson']>;
+
+		beforeEach(() => {
+			// The background refresh has no mock resolver of its own, so it must not reach the real one by default
+			updatePerson = vi.spyOn(personService, 'updatePerson').mockResolvedValue('skip');
+		});
+
+		afterEach(() => {
+			updatePerson.mockRestore();
+		});
+
+		async function createStaleAuthor(): Promise<{ actor: NonTransientIActor, user: MiRemoteUser }> {
+			const actor = createRandomActor();
+			resolver.register(actor.id, actor);
+			const created = await personService.createPerson(actor.id, resolver);
+
+			const lastFetchedAt = new Date(Date.now() - oneDayMillis - 1000);
+			await usersRepository.update(created.id, { lastFetchedAt });
+			// createPerson caches the user it just made; drop it so the next lookup sees the stale row
+			cacheService.uriPersonCache.delete(actor.id);
+			cacheService.userByIdCache.delete(created.id);
+
+			return { actor, user: { ...created, lastFetchedAt } };
+		}
+
+		async function createNoteOf(actor: NonTransientIActor, author?: MiRemoteUser): Promise<MiNote | null> {
+			const note = createRandomNote(actor);
+			resolver.register(note.id, note);
+			return await noteService.createNote(note.id, author, resolver, true);
+		}
+
+		test('Refreshes an author that was last fetched more than a day ago', async () => {
+			const { actor } = await createStaleAuthor();
+
+			const note = await createNoteOf(actor);
+			await setImmediate();
+
+			assert.ok(note);
+			assert.strictEqual(updatePerson.mock.calls.length, 1);
+			assert.strictEqual(updatePerson.mock.calls[0][0], actor.id);
+		});
+
+		test('Does not refresh an author that was fetched within a day', async () => {
+			const actor = createRandomActor();
+			resolver.register(actor.id, actor);
+			await personService.createPerson(actor.id, resolver);
+
+			const note = await createNoteOf(actor);
+			await setImmediate();
+
+			assert.ok(note);
+			assert.strictEqual(updatePerson.mock.calls.length, 0);
+		});
+
+		test('Does not refresh an author given by the caller', async () => {
+			// The inbox passes the activity's sender, which it already refreshes by itself
+			const { actor, user } = await createStaleAuthor();
+
+			const note = await createNoteOf(actor, user);
+			await setImmediate();
+
+			assert.ok(note);
+			assert.strictEqual(updatePerson.mock.calls.length, 0);
+		});
+
+		test('Does not refresh a suspended author', async () => {
+			const { actor, user } = await createStaleAuthor();
+			await usersRepository.update(user.id, { isSuspended: true });
+
+			await assert.rejects(createNoteOf(actor), { id: '85ab9bd7-3a41-4530-959d-f07073900109' });
+			await setImmediate();
+
+			assert.strictEqual(updatePerson.mock.calls.length, 0);
+		});
+
+		test('Refreshes the stale author of a note that is already known', async () => {
+			const actor = createRandomActor();
+			resolver.register(actor.id, actor);
+			const user = await personService.createPerson(actor.id, resolver);
+			const post = createRandomNote(actor);
+			resolver.register(post.id, post);
+			const known = await noteService.createNote(post.id, undefined, resolver, true);
+			await setImmediate();
+			assert.ok(known);
+			assert.strictEqual(updatePerson.mock.calls.length, 0);
+
+			await usersRepository.update(user.id, { lastFetchedAt: new Date(Date.now() - oneDayMillis - 1000) });
+			cacheService.uriPersonCache.delete(actor.id);
+			cacheService.userByIdCache.delete(user.id);
+
+			const resolved = await noteService.resolveNote(post.id, { resolver });
+
+			assert.strictEqual(resolved?.id, known.id);
+			await vi.waitFor(() => assert.strictEqual(updatePerson.mock.calls.length, 1));
+			assert.strictEqual(updatePerson.mock.calls[0][0], actor.id);
+		});
+
+		test('Coalesces refreshes of one author while pending and retries after either outcome', async () => {
+			const { actor } = await createStaleAuthor();
+			const pending = Promise.withResolvers<string | void>();
+			updatePerson
+				.mockReturnValueOnce(pending.promise)
+				.mockRejectedValueOnce(new Error('fetch failed'));
+
+			for (let i = 0; i < 3; i++) {
+				assert.ok(await createNoteOf(actor));
+			}
+			await setImmediate();
+			assert.strictEqual(updatePerson.mock.calls.length, 1);
+
+			// Once the pending refresh settles, the next note starts another one
+			pending.resolve('skip');
+			await setImmediate();
+			assert.ok(await createNoteOf(actor));
+			await setImmediate();
+			assert.strictEqual(updatePerson.mock.calls.length, 2);
+
+			// That one failed: the note was still created, and the failure does not block the next refresh
+			await setImmediate();
+			assert.ok(await createNoteOf(actor));
+			await setImmediate();
+			assert.strictEqual(updatePerson.mock.calls.length, 3);
+		});
+
+		test('Refreshes only once when the refresh itself fetches featured notes of the author', async () => {
+			const { actor } = await createStaleAuthor();
+			const featuredUri = `${actor.id}/collections/featured`;
+			const featured = createRandomFeaturedCollection(actor, 2);
+			resolver.register(actor.id, { ...actor, name: 'refreshed', featured: featuredUri });
+			resolver.register(featuredUri, featured);
+
+			// Run the real refresh, with the mock resolver in place of the one it would create
+			updatePerson.mockRestore();
+			const realUpdatePerson = personService.updatePerson;
+			updatePerson = vi.spyOn(personService, 'updatePerson')
+				.mockImplementation((uri, _resolver, hint, movePreventUris) => realUpdatePerson(uri, _resolver ?? resolver, hint, movePreventUris));
+
+			// Keep the cached author stale while the featured notes are created, as it is until
+			// the internal event comes back through Redis
+			const publishInternalEvent = vi.spyOn(globalEventService, 'publishInternalEvent').mockImplementation(() => {});
+			try {
+				const note = await createNoteOf(actor);
+				await setImmediate();
+				assert.ok(note);
+				assert.strictEqual(updatePerson.mock.calls.length, 1);
+				await updatePerson.mock.results[0].value;
+
+				assert.strictEqual(updatePerson.mock.calls.length, 1);
+				for (const item of featured.items as IPost[]) {
+					assert.ok(await noteService.fetchNote(item));
+				}
+				const refreshed = await personService.fetchPerson(actor.id);
+				assert.strictEqual(refreshed?.name, 'refreshed');
+			} finally {
+				publishInternalEvent.mockRestore();
+			}
 		});
 	});
 

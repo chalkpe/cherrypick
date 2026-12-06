@@ -76,6 +76,7 @@ export class ApPersonService implements OnModuleInit {
 	private apLoggerService: ApLoggerService;
 	private accountMoveService: AccountMoveService;
 	private logger: Logger;
+	private readonly staleActorRefreshes = new Set<string>();
 
 	constructor(
 		private moduleRef: ModuleRef,
@@ -769,6 +770,36 @@ export class ApPersonService implements OnModuleInit {
 		// eslint-disable-next-line no-param-reassign
 		if (resolver == null) resolver = await this.apResolverService.createResolver();
 		return await this.createPerson(uri, resolver);
+	}
+
+	/**
+	 * Same code as upstream's staleActorRefreshes (+ isSuspended check)
+	 * https://github.com/misskey-dev/misskey/pull/18234/changes/d8312dd6d7e574ace61ab5e6f39096db86d1aae4#diff-012ae052ddfaf29c1f04212b1b81f134249ad2df325eafedebb20828183644faR133
+	 */
+	@bindThis
+	public refreshPersonIfStale(user: MiRemoteUser): void {
+		if (user.isSuspended) return;
+
+		const actorUri = user.uri;
+		if (actorUri && !this.staleActorRefreshes.has(actorUri)
+			&& (user.lastFetchedAt == null || Date.now() - user.lastFetchedAt.getTime() > 1000 * 60 * 60 * 24)) {
+			this.staleActorRefreshes.add(actorUri);
+			setImmediate(async () => {
+				try {
+					await this.updatePerson(actorUri);
+				} catch (err) {
+					this.logger.error(err instanceof Error || typeof err === 'string' ? err : new Error('Stale actor refresh failed', { cause: err }));
+				} finally {
+					this.staleActorRefreshes.delete(actorUri);
+				}
+			});
+		}
+	}
+
+	@bindThis
+	public async refreshPersonIfStaleById(userId: MiRemoteUser['id']): Promise<void> {
+		const user = await this.cacheService.findUserById(userId).catch(() => null);
+		if (user != null && user.host != null) this.refreshPersonIfStale(user as MiRemoteUser);
 	}
 
 	@bindThis
