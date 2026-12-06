@@ -3,14 +3,9 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
-import Fastify from 'fastify';
-import type { FastifyInstance } from 'fastify';
-import { describe, expect, onTestFinished, test } from 'vitest';
-import { MastodonApiServerService } from '@/server/api/mastodon/MastodonApiServerService.js';
-import { MastodonClientService } from '@/server/api/mastodon/MastodonClientService.js';
-import { MastodonServerUtilityService } from '@/server/api/mastodon/MastodonServerUtilityService.js';
+import { describe, expect, test } from 'vitest';
+import { createDriveUpstream, createServer } from '../../mastodon-server-fixture.js';
 
-const unused = { register: () => {} };
 const boundary = '----limits-boundary';
 const contentType = `multipart/form-data; boundary=${boundary}`;
 
@@ -22,40 +17,13 @@ function multipartBody(fields: Field[], file?: { name: string, content: string }
 	return parts.join('') + `--${boundary}--\r\n`;
 }
 
-async function createServer(options: { upstream?: { url: string, port: number } } = {}) {
-	const config = { maxFileSize: 1024 * 1024, ...options.upstream };
-	const authenticate = async () => [{ id: 'user', isSuspended: false }, { permission: ['read:drive', 'write:drive'] }, null];
-	const clientService = new MastodonClientService(config as never, { authenticate } as never, { updateLastActiveDate: async () => {} } as never);
-	const service = new MastodonApiServerService(
-		{} as never,
-		{ exception: () => {}, error: () => {} } as never,
-		clientService,
-		unused as never,
-		{
-			register: (fastify: FastifyInstance) => {
-				fastify.post('/v1/echo', async request => ({ body: request.body, files: request.savedRequestFiles?.length ?? 0 }));
-			},
-		} as never,
-		unused as never,
-		unused as never,
-		unused as never,
-		unused as never,
-		unused as never,
-		unused as never,
-		unused as never,
-		unused as never,
-		new MastodonServerUtilityService(config as never),
-		{} as never,
-	);
-	const app = Fastify();
-	app.register((fastify, opts, done) => service.createServer(fastify, opts, done));
-	onTestFinished(() => app.close());
-	await app.ready();
-	return app;
-}
-
 async function post(fields: Field[], file?: { name: string, content: string }) {
-	const app = await createServer();
+	const { app } = await createServer({
+		routes: fastify => {
+			fastify.post('/v1/echo', async request => ({ body: request.body, files: request.savedRequestFiles?.length ?? 0 }));
+		},
+		authenticate: async () => [{ id: 'user', isSuspended: false }, { permission: ['read:drive', 'write:drive'] }, null],
+	});
 	return await app.inject({ method: 'POST', url: '/v1/echo', headers: { 'content-type': contentType }, payload: multipartBody(fields, file) });
 }
 
@@ -74,9 +42,9 @@ describe('Mastodon multipart request limits', () => {
 		expect(response.json()).toMatchObject({ error: expect.any(String), error_description: expect.any(String) });
 	});
 
-	test('accepts the longest status the server takes, with CRLF line breaks and three-byte characters', async () => {
-		// 3000 characters, the longest note, where browsers turn every line break into CRLF
-		const status = 'あ'.repeat(1500) + '\r\n'.repeat(750);
+	test('accepts the longest status the server takes, made of four-byte characters', async () => {
+		// 글 본문은 3000자(코드 포인트)까지이고, 한 글자가 최대 4바이트라 12,000바이트가 된다
+		const status = '😀'.repeat(3000);
 		const response = await post([['status', status], ['spoiler_text', 'あ'.repeat(100)]]);
 
 		expect(response.statusCode).toBe(200);
@@ -155,18 +123,38 @@ describe('Mastodon multipart request limits', () => {
 	});
 });
 
+describe('Mastodon multipart part headers', () => {
+	test.each([
+		['a long RFC 5987 file name', 'filename="a.png"; filename*=UTF-8\'\'' + encodeURIComponent('あ'.repeat(85) + '.png')],
+		['a file name of 255 characters', `filename="${'a'.repeat(251)}.png"`],
+	])('keeps a file with %s', async (_label, disposition) => {
+		const payload = `--${boundary}\r\nContent-Disposition: form-data; name="file"; ${disposition}\r\nContent-Type: image/png\r\n\r\nPNGDATA\r\n--${boundary}--\r\n`;
+		const { app } = await createServer({ routes: fastify => {
+			fastify.post('/v1/echo', async request => ({ files: request.savedRequestFiles?.map(f => f.fieldname) }));
+		} });
+		const response = await app.inject({ method: 'POST', url: '/v1/echo', headers: { 'content-type': contentType }, payload });
+
+		expect(response.statusCode).toBe(200);
+		expect(response.json()).toEqual({ files: ['file'] });
+	});
+
+	test('bounds the name of a field by the part header size', async () => {
+		const response = await post([['f'.repeat(80 * 1024), 'x']]);
+
+		expect(response.statusCode).toBe(200);
+		const names = Object.keys(response.json().body);
+		expect(names).toHaveLength(1);
+		expect(names[0].length).toBeLessThanOrEqual(8 * 1024);
+	});
+});
+
 describe('Mastodon media upload with the multipart limits', () => {
-	test.each(['/v1/media', '/v2/media'])('uploads a file with its description and focus to %s', async url => {
-		const upstream = Fastify();
-		let created = 0;
-		upstream.addContentTypeParser('multipart/form-data', { parseAs: 'buffer' }, (_request, body, done) => done(null, body));
-		upstream.post('/api/drive/files/create', async (_request, reply) => {
-			created++;
-			return reply.send({ id: 'file1', name: 'a.png', type: 'image/png', url: 'https://files.example/a.png', thumbnailUrl: 'https://files.example/t.png', comment: null, blurhash: null, properties: { width: 1, height: 1 } });
+	test.each(['/v1/media', '/v2/media'])('uploads a file to %s', async url => {
+		const drive = await createDriveUpstream();
+		const { app } = await createServer({
+			authenticate: async () => [{ id: 'user', isSuspended: false }, { permission: ['read:drive', 'write:drive'] }, null],
+			upstream: drive.upstream,
 		});
-		onTestFinished(() => upstream.close());
-		const address = new URL(await upstream.listen({ host: '127.0.0.1', port: 0 }));
-		const app = await createServer({ upstream: { url: address.origin, port: Number(address.port) } });
 
 		const response = await app.inject({
 			method: 'POST',
@@ -177,6 +165,6 @@ describe('Mastodon media upload with the multipart limits', () => {
 
 		expect(response.statusCode).toBe(200);
 		expect(response.json()).toMatchObject({ id: 'file1', type: 'image' });
-		expect(created).toBe(1);
+		expect(drive.created()).toBe(1);
 	});
 });
