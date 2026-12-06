@@ -24,6 +24,7 @@ describe('クリップ', () => {
 	let bobHomeNote: Misskey.entities.Note;
 	let bobFollowersNote: Misskey.entities.Note;
 	let bobSpecifiedNote: Misskey.entities.Note;
+	let bobSpecifiedMentionNote: Misskey.entities.Note;
 
 	const compareBy = <T extends { id: string } >(selector: (s: T) => string = (s: T): string => s.id) => (a: T, b: T): number => {
 		return selector(a).localeCompare(selector(b));
@@ -129,6 +130,7 @@ describe('クリップ', () => {
 		bobHomeNote = await post(bob, { text: 'home only', visibility: 'home' });
 		bobFollowersNote = await post(bob, { text: 'followers only', visibility: 'followers' });
 		bobSpecifiedNote = await post(bob, { text: 'specified only', visibility: 'specified' });
+		bobSpecifiedMentionNote = await post(bob, { text: '@alice specified only', visibility: 'specified' });
 	}, 1000 * 60 * 2);
 
 	afterEach(async () => {
@@ -720,7 +722,7 @@ describe('クリップ', () => {
 		});
 
 		test('rejects adding another user’s note when it is outside the viewer’s audience', async () => {
-			for (const note of [bobFollowersNote, bobSpecifiedNote]) {
+			for (const note of [bobFollowersNote, bobSpecifiedNote, bobSpecifiedMentionNote]) {
 				await failedApiCall({
 					endpoint: 'clips/add-note',
 					parameters: { clipId: aliceClip.id, noteId: note.id },

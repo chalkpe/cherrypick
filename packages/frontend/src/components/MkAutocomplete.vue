@@ -332,7 +332,7 @@ function exec() {
 			return;
 		}
 
-		mfmParams.value = MFM_PARAMS[props.q.tag].filter(param => param.startsWith(props.q.params.at(-1) ?? ''));
+		mfmParams.value = (MFM_PARAMS[props.q.tag] ?? []).filter(param => param.startsWith(props.q.params.at(-1) ?? ''));
 	} else if (props.type === 'htmlTag') {
 		if (!props.q || props.q === '') {
 			htmlTags.value = HTML_TAGS;

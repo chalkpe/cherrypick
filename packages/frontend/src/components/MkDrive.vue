@@ -107,10 +107,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 							v-for="file in item.items" :key="file.id"
 							:data-scroll-anchor="file.id"
 							:file="file"
-							:folder="folder"
 							:readOnly="readOnly"
 							:isSelected="selectedFiles.some(x => x.id === file.id)"
 							:isDisabled="excludeSensitive && file.isSensitive"
+							:moveSelectedFiles="isEditMode ? moveFilesBulk : undefined"
 							@click="onFileClick($event, file)"
 							@dragstart="onFileDragstart(file, $event)"
 							@dragend="isDragSource = false"
@@ -132,10 +132,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 					v-for="file in filesPaginator.items.value" :key="file.id"
 					:data-scroll-anchor="file.id"
 					:file="file"
-					:folder="folder"
 					:readOnly="readOnly"
 					:isSelected="selectedFiles.some(x => x.id === file.id)"
 					:isDisabled="excludeSensitive && file.isSensitive"
+					:moveSelectedFiles="isEditMode ? moveFilesBulk : undefined"
 					@click="onFileClick($event, file)"
 					@dragstart="onFileDragstart(file, $event)"
 					@dragend="isDragSource = false"
@@ -747,7 +747,7 @@ function onFileClick(ev: PointerEvent, file: Misskey.entities.DriveFile) {
 			}
 		}
 	} else {
-		os.popupMenu(getDriveFileMenu(file, folder.value), (ev.currentTarget ?? ev.target ?? undefined) as HTMLElement | undefined);
+		os.popupMenu(getDriveFileMenu(file), (ev.currentTarget ?? ev.target ?? undefined) as HTMLElement | undefined);
 	}
 }
 

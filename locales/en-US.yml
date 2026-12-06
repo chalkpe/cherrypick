@@ -4123,7 +4123,7 @@ _imageEffector:
     offset: "Position"
     color: "Color"
     opacity: "Opacity"
-    additiveBlend: "Additive blending"
+    additiveBlend: "Additive blend"
     normalize: "Normalize"
     amount: "Amount"
     lightness: "Lighten"

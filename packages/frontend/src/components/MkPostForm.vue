@@ -841,7 +841,7 @@ function showOtherSettings() {
 				text: i18n.ts.resetAreYouSure,
 			});
 			if (canceled) return;
-			clear();
+			clear({ resetHashtags: true });
 		},
 	}] satisfies MenuItem[];
 
@@ -887,12 +887,12 @@ function removeVisibleUser(id: string) {
 	visibleUsers.value = visibleUsers.value.filter(u => u.id !== id);
 }
 
-function clear(keepCw = false) {
+function clear(options: { keepCw?: boolean, resetHashtags?: boolean } = {}) {
 	recipientsRevision++;
 	serverDraft.value = null;
 	unavailableRecipientIds.value = [];
 	text.value = '';
-	if (!keepCw) cw.value = null;
+	if (!options.keepCw) cw.value = null;
 	files.value = [];
 	poll.value = null;
 	event.value = null;
@@ -902,6 +902,10 @@ function clear(keepCw = false) {
 	saveToDraft.value = false;
 	disableRightClick.value = false;
 	deliveryTargets.value = null;
+	if (options.resetHashtags) {
+		hashtags.value = '';
+		withHashtags.value = false;
+	}
 	uploader.reset();
 }
 
@@ -1331,7 +1335,7 @@ async function submitPost(account: UploadAccount, ev?: PointerEvent) {
 		if (props.freezeAfterPosted) {
 			posted.value = true;
 		} else {
-			clear(prefer.s.keepCw && useCw.value);
+			clear({ keepCw: prefer.s.keepCw && useCw.value });
 		}
 
 		if (res && typeof res === 'object' && 'createdNote' in res) {
