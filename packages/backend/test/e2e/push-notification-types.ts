@@ -91,7 +91,7 @@ describe('알림 종류별 기기 푸시 끄기', () => {
 			const shownB = await api('sw/show-registration', { endpoint: deviceB.endpoint }, receiver);
 			expect(shownB.body?.mutedNotificationTypes).toBeNull();
 
-			expect((await api('sw/update-registration', { endpoint: deviceA.endpoint, mutedNotificationTypes: ['noSuchType'] }, receiver)).status).toBe(400);
+			expect((await api('sw/update-registration', { endpoint: deviceA.endpoint, mutedNotificationTypes: ['noSuchType'] } as never, receiver)).status).toBe(400);
 
 			const cleared = await api('sw/update-registration', { endpoint: deviceA.endpoint, mutedNotificationTypes: null }, receiver);
 			expect(cleared.status).toBe(200);
@@ -99,6 +99,46 @@ describe('알림 종류별 기기 푸시 끄기', () => {
 		} finally {
 			await api('sw/unregister', deviceA, receiver);
 			await api('sw/unregister', deviceB, receiver);
+		}
+	});
+
+	test('서로 다른 필드를 동시에 바꾸면 두 변경이 모두 남는다', async () => {
+		const device = { endpoint: 'https://push-race.example/sub', ...subscriptionKeys() };
+		expect((await api('sw/register', device, receiver)).status).toBe(200);
+		try {
+			for (let i = 0; i < 10; i++) {
+				expect((await api('sw/update-registration', { endpoint: device.endpoint, sendReadMessage: false, mutedNotificationTypes: null }, receiver)).status).toBe(200);
+				const [sendRead, muted] = await Promise.all([
+					api('sw/update-registration', { endpoint: device.endpoint, sendReadMessage: true }, receiver),
+					api('sw/update-registration', { endpoint: device.endpoint, mutedNotificationTypes: ['renote'] }, receiver),
+				]);
+				expect(sendRead.status).toBe(200);
+				expect(muted.status).toBe(200);
+				expect(sendRead.body.sendReadMessage).toBe(true);
+				expect(muted.body.mutedNotificationTypes).toEqual(['renote']);
+				const shown = await api('sw/show-registration', { endpoint: device.endpoint }, receiver);
+				expect(shown.body?.sendReadMessage).toBe(true);
+				expect(shown.body?.mutedNotificationTypes).toEqual(['renote']);
+			}
+		} finally {
+			await api('sw/unregister', device, receiver);
+		}
+	});
+
+	test('바꿀 필드를 보내지 않으면 기존 값이 유지된다', async () => {
+		const device = { endpoint: 'https://push-noop.example/sub', ...subscriptionKeys() };
+		expect((await api('sw/register', device, receiver)).status).toBe(200);
+		try {
+			expect((await api('sw/update-registration', { endpoint: device.endpoint, sendReadMessage: true, mutedNotificationTypes: ['renote'] }, receiver)).status).toBe(200);
+			const noop = await api('sw/update-registration', { endpoint: device.endpoint }, receiver);
+			expect(noop.status).toBe(200);
+			expect(noop.body.sendReadMessage).toBe(true);
+			expect(noop.body.mutedNotificationTypes).toEqual(['renote']);
+			const shown = await api('sw/show-registration', { endpoint: device.endpoint }, receiver);
+			expect(shown.body?.sendReadMessage).toBe(true);
+			expect(shown.body?.mutedNotificationTypes).toEqual(['renote']);
+		} finally {
+			await api('sw/unregister', device, receiver);
 		}
 	});
 

@@ -4,7 +4,7 @@
  */
 
 import { Inject, Injectable } from '@nestjs/common';
-import type { SwSubscriptionsRepository } from '@/models/_.js';
+import type { MiSwSubscription, SwSubscriptionsRepository } from '@/models/_.js';
 import { Endpoint } from '@/server/api/endpoint-base.js';
 import { DI } from '@/di-symbols.js';
 import { PushNotificationService } from '@/core/PushNotificationService.js';
@@ -90,18 +90,20 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				throw new ApiError(meta.errors.noSuchRegistration);
 			}
 
+			const update = {} as Partial<MiSwSubscription>;
+
 			if (ps.sendReadMessage !== undefined) {
-				swSubscription.sendReadMessage = ps.sendReadMessage;
+				update.sendReadMessage = ps.sendReadMessage;
 			}
 
 			if (ps.mutedNotificationTypes !== undefined) {
-				swSubscription.mutedNotificationTypes = ps.mutedNotificationTypes;
+				update.mutedNotificationTypes = ps.mutedNotificationTypes;
 			}
 
-			await this.swSubscriptionsRepository.update(swSubscription.id, {
-				sendReadMessage: swSubscription.sendReadMessage,
-				mutedNotificationTypes: swSubscription.mutedNotificationTypes,
-			});
+			if (Object.keys(update).length !== 0) {
+				await this.swSubscriptionsRepository.update(swSubscription.id, update);
+				Object.assign(swSubscription, update);
+			}
 
 			this.pushNotificationService.refreshCache(me.id);
 
