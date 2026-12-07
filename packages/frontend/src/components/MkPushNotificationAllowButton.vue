@@ -42,6 +42,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <script setup lang="ts">
 import { ref } from 'vue';
+import type { notificationTypes } from 'cherrypick-js';
 import { instanceName } from '@@/js/config.js';
 import { $i } from '@/i.js';
 import MkButton from '@/components/MkButton.vue';
@@ -72,7 +73,7 @@ const registration = ref<ServiceWorkerRegistration | undefined>();
 const supported = ref(false);
 // If this browser has already subscribed to push notification
 const pushSubscription = ref<PushSubscription | null>(null);
-const pushRegistrationInServer = ref<{ state?: string; key?: string; userId: string; endpoint: string; sendReadMessage: boolean; } | undefined>();
+const pushRegistrationInServer = ref<{ state?: string; key?: string; userId: string; endpoint: string; sendReadMessage: boolean; mutedNotificationTypes: (typeof notificationTypes[number])[] | null; } | undefined>();
 
 async function subscribe() {
 	if (!registration.value || !supported.value || !instance.swPublickey) return;
