@@ -113,7 +113,7 @@ export class PushNotificationService implements OnApplicationShutdown {
 				'readAllNotifications',
 			].includes(type) && !subscription.sendReadMessage) continue;
 
-			if (type === 'notification' && subscription.mutedNotificationTypes?.includes((body as Packed<'Notification'>).type)) continue;
+			if (type === 'notification' && subscription.mutedNotificationTypes?.some(t => t === (body as Packed<'Notification'>).type)) continue;
 
 			if (!this.isValidEndpoint(subscription.endpoint)) continue;
 
