@@ -208,14 +208,9 @@ export class ApInboxService {
 			result = await this.performOneActivity(actor, activity, resolver, options);
 		}
 
-		// ついでにリモートユーザーの情報が古かったら更新しておく
+		// 활동 발신자의 프로필이 오래되었으면 갱신한다. 노트 해석 경로와 같은 진행 중 목록으로 묶어 중복 갱신을 막는다
 		if (actor.uri) {
-			if (actor.lastFetchedAt == null || Date.now() - actor.lastFetchedAt.getTime() > 1000 * 60 * 60 * 24) {
-				setImmediate(() => {
-					// 同一ユーザーの情報を再度処理するので、使用済みのresolverを再利用してはいけない
-					this.apPersonService.updatePerson(actor.uri);
-				});
-			}
+			this.apPersonService.refreshPersonIfStale(actor);
 		}
 		return result;
 	}

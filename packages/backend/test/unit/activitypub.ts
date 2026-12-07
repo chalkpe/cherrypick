@@ -15,11 +15,12 @@ import type { MockInstance } from 'vitest';
 import { Test } from '@nestjs/testing';
 
 import { MockResolver } from '../misc/mock-resolver.js';
-import type { IActor, IApDocument, ICollection, IObject, IPost } from '@/core/activitypub/type.js';
+import type { IActor, IAnnounce, IApDocument, ICollection, IObject, IPost } from '@/core/activitypub/type.js';
 import type { MiRemoteUser } from '@/models/User.js';
 import type { MiDriveFile } from '@/models/DriveFile.js';
 import { ApImageService } from '@/core/activitypub/models/ApImageService.js';
 import { ApDbResolverService } from '@/core/activitypub/ApDbResolverService.js';
+import { ApInboxService } from '@/core/activitypub/ApInboxService.js';
 import { ApNoteService } from '@/core/activitypub/models/ApNoteService.js';
 import { ApPersonService } from '@/core/activitypub/models/ApPersonService.js';
 import { ApRendererService } from '@/core/activitypub/ApRendererService.js';
@@ -106,6 +107,7 @@ describe('ActivityPub', () => {
 	let notesRepository: NotesRepository;
 	let imageService: ApImageService;
 	let apDbResolverService: ApDbResolverService;
+	let inboxService: ApInboxService;
 	let noteService: ApNoteService;
 	let personService: ApPersonService;
 	let rendererService: ApRendererService;
@@ -166,6 +168,7 @@ describe('ActivityPub', () => {
 
 		noteService = app.get<ApNoteService>(ApNoteService);
 		apDbResolverService = app.get(ApDbResolverService);
+		inboxService = app.get(ApInboxService);
 		personService = app.get<ApPersonService>(ApPersonService);
 		rendererService = app.get<ApRendererService>(ApRendererService);
 		apResolverService = app.get<ApResolverService>(ApResolverService);
@@ -681,12 +684,10 @@ describe('ActivityPub', () => {
 			assert.strictEqual(updatePerson.mock.calls[0][0], actor.id);
 		});
 
-		test('Coalesces refreshes of one author while pending and retries after either outcome', async () => {
-			const { actor } = await createStaleAuthor();
+		test('Coalesces refreshes of one author while pending and does not retry within a day after either outcome', async () => {
+			const { actor, user } = await createStaleAuthor();
 			const pending = Promise.withResolvers<string | void>();
-			updatePerson
-				.mockReturnValueOnce(pending.promise)
-				.mockRejectedValueOnce(new Error('fetch failed'));
+			updatePerson.mockReturnValueOnce(pending.promise);
 
 			for (let i = 0; i < 3; i++) {
 				assert.ok(await createNoteOf(actor));
@@ -694,18 +695,75 @@ describe('ActivityPub', () => {
 			await setImmediate();
 			assert.strictEqual(updatePerson.mock.calls.length, 1);
 
-			// Once the pending refresh settles, the next note starts another one
+			// 성공으로 끝난 뒤에는 하루 안에 다시 갱신하지 않는다
 			pending.resolve('skip');
+			await updatePerson.mock.results[0].value;
+			// 시도 전에 기록한 lastFetchedAt이 캐시에 반영될 때까지 기다린다
+			await vi.waitFor(async () => {
+				const cached = await personService.fetchPerson(actor.id);
+				assert.ok(cached?.lastFetchedAt != null && Date.now() - cached.lastFetchedAt.getTime() < oneDayMillis);
+			});
+			assert.ok(await createNoteOf(actor));
 			await setImmediate();
+			assert.strictEqual(updatePerson.mock.calls.length, 1);
+
+			// 실패로 끝난 뒤에도 하루 안에 다시 갱신하지 않는다
+			await usersRepository.update(user.id, { lastFetchedAt: new Date(Date.now() - oneDayMillis - 1000) });
+			cacheService.uriPersonCache.delete(actor.id);
+			cacheService.userByIdCache.delete(user.id);
+			updatePerson.mockRejectedValueOnce(new Error('fetch failed'));
+
+			assert.ok(await createNoteOf(actor));
+			await vi.waitFor(() => assert.strictEqual(updatePerson.mock.calls.length, 2));
+			await updatePerson.mock.results[1].value.catch(() => {});
+			await vi.waitFor(async () => {
+				const cached = await personService.fetchPerson(actor.id);
+				assert.ok(cached?.lastFetchedAt != null && Date.now() - cached.lastFetchedAt.getTime() < oneDayMillis);
+			});
 			assert.ok(await createNoteOf(actor));
 			await setImmediate();
 			assert.strictEqual(updatePerson.mock.calls.length, 2);
+		});
 
-			// That one failed: the note was still created, and the failure does not block the next refresh
+		test('Refreshes a stale sender only once when it announces its own already known note', async () => {
+			const actor = createRandomActor();
+			resolver.register(actor.id, actor);
+			const created = await personService.createPerson(actor.id, resolver);
+			const post = createRandomNote(actor);
+			resolver.register(post.id, post);
+			assert.ok(await noteService.createNote(post.id, undefined, resolver, true));
 			await setImmediate();
-			assert.ok(await createNoteOf(actor));
+			assert.strictEqual(updatePerson.mock.calls.length, 0);
+
+			const lastFetchedAt = new Date(Date.now() - oneDayMillis - 1000);
+			await usersRepository.update(created.id, { lastFetchedAt });
+			cacheService.uriPersonCache.delete(actor.id);
+			cacheService.userByIdCache.delete(created.id);
+			const sender: MiRemoteUser = { ...created, lastFetchedAt };
+
+			const pending = Promise.withResolvers<string | void>();
+			updatePerson.mockReturnValueOnce(pending.promise);
+			const activityUri = `${actor.id}/activities/${secureRndstr(8)}`;
+			const activity: IAnnounce = {
+				'@context': 'https://www.w3.org/ns/activitystreams',
+				id: activityUri,
+				type: 'Announce',
+				actor: actor.id,
+				object: post.id,
+				to: 'https://www.w3.org/ns/activitystreams#Public',
+			};
+
+			await inboxService.performActivity(sender, activity, resolver);
+
+			// 노트 해석 경로의 갱신이 진행 중인 동안 발신자 갱신은 하나로 묶인다
+			await vi.waitFor(() => assert.strictEqual(updatePerson.mock.calls.length, 1));
+			assert.strictEqual(updatePerson.mock.calls[0][0], actor.id);
+			assert.ok(await notesRepository.findOneBy({ uri: activityUri }));
+
+			pending.resolve('skip');
+			await updatePerson.mock.results[0].value;
 			await setImmediate();
-			assert.strictEqual(updatePerson.mock.calls.length, 3);
+			assert.strictEqual(updatePerson.mock.calls.length, 1);
 		});
 
 		test('Refreshes only once when the refresh itself fetches featured notes of the author', async () => {
