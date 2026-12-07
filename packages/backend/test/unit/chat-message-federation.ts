@@ -1294,7 +1294,7 @@ describe('ApInboxService chat activity routing', () => {
 			},
 		};
 		const chatRoomsRepository = { findOneBy: vi.fn().mockResolvedValue({ id: 'r1', uri: 'https://remote.test/chat/rooms/r1' }) };
-		const apPersonService = { resolvePerson: vi.fn(async (uri: string) => uri === localUser.uri ? localUser : null) };
+		const apPersonService = { resolvePerson: vi.fn(async (uri: string) => uri === localUser.uri ? localUser : null), refreshPersonIfStale: vi.fn() };
 		const inbox = Object.assign(Object.create(ApInboxService.prototype), {
 			config: { url: 'https://local.test' },
 			chatService,
