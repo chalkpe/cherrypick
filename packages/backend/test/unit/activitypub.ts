@@ -622,10 +622,9 @@ describe('ActivityPub', () => {
 			const { actor } = await createStaleAuthor();
 
 			const note = await createNoteOf(actor);
-			await setImmediate();
 
 			assert.ok(note);
-			assert.strictEqual(updatePerson.mock.calls.length, 1);
+			await vi.waitFor(() => assert.strictEqual(updatePerson.mock.calls.length, 1));
 			assert.strictEqual(updatePerson.mock.calls[0][0], actor.id);
 		});
 
@@ -662,6 +661,29 @@ describe('ActivityPub', () => {
 			assert.strictEqual(updatePerson.mock.calls.length, 0);
 		});
 
+		test('Does not refresh a stale suspended sender when its activity arrives', async () => {
+			const { actor, user } = await createStaleAuthor();
+			await usersRepository.update(user.id, { isSuspended: true });
+			const sender: MiRemoteUser = { ...user, isSuspended: true };
+
+			const post = createRandomNote(actor);
+			resolver.register(post.id, post);
+			const activity: IAnnounce = {
+				'@context': 'https://www.w3.org/ns/activitystreams',
+				id: `${actor.id}/activities/${secureRndstr(8)}`,
+				type: 'Announce',
+				actor: actor.id,
+				object: post.id,
+				to: 'https://www.w3.org/ns/activitystreams#Public',
+			};
+
+			// 정지된 발신자의 활동 자체는 처리되지 않지만, 활동 처리 뒤의 발신자 갱신 경로는 그대로 지난다
+			await inboxService.performActivity(sender, activity, resolver);
+			await setImmediate();
+
+			assert.strictEqual(updatePerson.mock.calls.length, 0);
+		});
+
 		test('Refreshes the stale author of a note that is already known', async () => {
 			const actor = createRandomActor();
 			resolver.register(actor.id, actor);
@@ -692,8 +714,7 @@ describe('ActivityPub', () => {
 			for (let i = 0; i < 3; i++) {
 				assert.ok(await createNoteOf(actor));
 			}
-			await setImmediate();
-			assert.strictEqual(updatePerson.mock.calls.length, 1);
+			await vi.waitFor(() => assert.strictEqual(updatePerson.mock.calls.length, 1));
 
 			// 성공으로 끝난 뒤에는 하루 안에 다시 갱신하지 않는다
 			pending.resolve('skip');
@@ -784,9 +805,9 @@ describe('ActivityPub', () => {
 			const publishInternalEvent = vi.spyOn(globalEventService, 'publishInternalEvent').mockImplementation(() => {});
 			try {
 				const note = await createNoteOf(actor);
-				await setImmediate();
+
 				assert.ok(note);
-				assert.strictEqual(updatePerson.mock.calls.length, 1);
+				await vi.waitFor(() => assert.strictEqual(updatePerson.mock.calls.length, 1));
 				await updatePerson.mock.results[0].value;
 
 				assert.strictEqual(updatePerson.mock.calls.length, 1);
