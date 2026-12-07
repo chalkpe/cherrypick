@@ -618,6 +618,23 @@ describe('ActivityPub', () => {
 			return await noteService.createNote(note.id, author, resolver, true);
 		}
 
+		// 갱신이 시작되면 콜백이 마지막 갱신 시각을 DB에 기록한 뒤에야 updatePerson을 부른다.
+		// 그래서 한 틱 뒤 updatePerson 호출 수만으로는 갱신 시작 여부를 판정할 수 없다.
+		// 대신 콜백이 시작하자마자 동기적으로 호출하는 lastFetchedAt 기록을 감시해 결정적으로 판정한다.
+		async function expectNoRefreshStarts<T>(execution: () => Promise<T>): Promise<T> {
+			const update = vi.spyOn(usersRepository, 'update');
+			try {
+				const result = await execution();
+				await setImmediate();
+
+				const refreshWrites = update.mock.calls.filter(([, entity]) => entity != null && 'lastFetchedAt' in entity);
+				assert.strictEqual(refreshWrites.length, 0);
+				return result;
+			} finally {
+				update.mockRestore();
+			}
+		}
+
 		test('Refreshes an author that was last fetched more than a day ago', async () => {
 			const { actor } = await createStaleAuthor();
 
@@ -633,8 +650,7 @@ describe('ActivityPub', () => {
 			resolver.register(actor.id, actor);
 			await personService.createPerson(actor.id, resolver);
 
-			const note = await createNoteOf(actor);
-			await setImmediate();
+			const note = await expectNoRefreshStarts(() => createNoteOf(actor));
 
 			assert.ok(note);
 			assert.strictEqual(updatePerson.mock.calls.length, 0);
@@ -644,8 +660,7 @@ describe('ActivityPub', () => {
 			// The inbox passes the activity's sender, which it already refreshes by itself
 			const { actor, user } = await createStaleAuthor();
 
-			const note = await createNoteOf(actor, user);
-			await setImmediate();
+			const note = await expectNoRefreshStarts(() => createNoteOf(actor, user));
 
 			assert.ok(note);
 			assert.strictEqual(updatePerson.mock.calls.length, 0);
@@ -655,8 +670,7 @@ describe('ActivityPub', () => {
 			const { actor, user } = await createStaleAuthor();
 			await usersRepository.update(user.id, { isSuspended: true });
 
-			await assert.rejects(createNoteOf(actor), { id: '85ab9bd7-3a41-4530-959d-f07073900109' });
-			await setImmediate();
+			await expectNoRefreshStarts(() => assert.rejects(createNoteOf(actor), { id: '85ab9bd7-3a41-4530-959d-f07073900109' }));
 
 			assert.strictEqual(updatePerson.mock.calls.length, 0);
 		});
@@ -678,8 +692,7 @@ describe('ActivityPub', () => {
 			};
 
 			// 정지된 발신자의 활동 자체는 처리되지 않지만, 활동 처리 뒤의 발신자 갱신 경로는 그대로 지난다
-			await inboxService.performActivity(sender, activity, resolver);
-			await setImmediate();
+			await expectNoRefreshStarts(() => inboxService.performActivity(sender, activity, resolver));
 
 			assert.strictEqual(updatePerson.mock.calls.length, 0);
 		});
