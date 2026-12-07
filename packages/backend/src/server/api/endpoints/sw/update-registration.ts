@@ -8,6 +8,7 @@ import type { SwSubscriptionsRepository } from '@/models/_.js';
 import { Endpoint } from '@/server/api/endpoint-base.js';
 import { DI } from '@/di-symbols.js';
 import { PushNotificationService } from '@/core/PushNotificationService.js';
+import { notificationTypes } from '@/types.js';
 import { ApiError } from '../../error.js';
 
 export const meta = {
@@ -34,6 +35,14 @@ export const meta = {
 				type: 'boolean',
 				optional: false, nullable: false,
 			},
+			mutedNotificationTypes: {
+				type: 'array',
+				optional: false, nullable: true,
+				items: {
+					type: 'string',
+					enum: [...notificationTypes],
+				},
+			},
 		},
 	},
 	errors: {
@@ -50,6 +59,15 @@ export const paramDef = {
 	properties: {
 		endpoint: { type: 'string' },
 		sendReadMessage: { type: 'boolean' },
+		mutedNotificationTypes: {
+			type: 'array',
+			nullable: true,
+			uniqueItems: true,
+			items: {
+				type: 'string',
+				enum: [...notificationTypes],
+			},
+		},
 	},
 	required: ['endpoint'],
 } as const;
@@ -76,8 +94,13 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				swSubscription.sendReadMessage = ps.sendReadMessage;
 			}
 
+			if (ps.mutedNotificationTypes !== undefined) {
+				swSubscription.mutedNotificationTypes = ps.mutedNotificationTypes;
+			}
+
 			await this.swSubscriptionsRepository.update(swSubscription.id, {
 				sendReadMessage: swSubscription.sendReadMessage,
+				mutedNotificationTypes: swSubscription.mutedNotificationTypes,
 			});
 
 			this.pushNotificationService.refreshCache(me.id);
@@ -86,6 +109,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				userId: swSubscription.userId,
 				endpoint: swSubscription.endpoint,
 				sendReadMessage: swSubscription.sendReadMessage,
+				mutedNotificationTypes: swSubscription.mutedNotificationTypes,
 			};
 		});
 	}

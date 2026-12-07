@@ -41,4 +41,11 @@ export class MiSwSubscription {
 		default: false,
 	})
 	public sendReadMessage: boolean;
+
+	@Column('varchar', {
+		length: 64,
+		array: true,
+		nullable: true,
+	})
+	public mutedNotificationTypes: string[] | null;
 }

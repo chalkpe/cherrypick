@@ -9,6 +9,7 @@ import type { MiMeta, SwSubscriptionsRepository } from '@/models/_.js';
 import { Endpoint } from '@/server/api/endpoint-base.js';
 import { DI } from '@/di-symbols.js';
 import { PushNotificationService } from '@/core/PushNotificationService.js';
+import { notificationTypes } from '@/types.js';
 import { ApiError } from '../../error.js';
 
 export const meta = {
@@ -43,6 +44,14 @@ export const meta = {
 			sendReadMessage: {
 				type: 'boolean',
 				optional: false, nullable: false,
+			},
+			mutedNotificationTypes: {
+				type: 'array',
+				optional: false, nullable: true,
+				items: {
+					type: 'string',
+					enum: [...notificationTypes],
+				},
 			},
 		},
 	},
@@ -99,6 +108,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 					userId: me.id,
 					endpoint: exist.endpoint,
 					sendReadMessage: exist.sendReadMessage,
+					mutedNotificationTypes: exist.mutedNotificationTypes,
 				};
 			}
 
@@ -119,6 +129,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				userId: me.id,
 				endpoint: ps.endpoint,
 				sendReadMessage: ps.sendReadMessage,
+				mutedNotificationTypes: null,
 			};
 		});
 	}
