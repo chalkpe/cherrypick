@@ -81,8 +81,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 				</MkSwitch>
 				<MkFolder>
 					<template #label>{{ i18n.ts.pushNotificationTypeSettings }}</template>
-					<template #caption>{{ i18n.ts.pushNotificationTypeSettingsCaption }}</template>
 					<div class="_gaps_s">
+						<div>{{ i18n.ts.pushNotificationTypeSettingsCaption }}</div>
 						<MkSwitch
 							v-for="type in configurableNotificationTypes"
 							:key="type"
