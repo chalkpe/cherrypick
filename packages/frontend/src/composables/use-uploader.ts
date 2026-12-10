@@ -3,6 +3,7 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
+import { lang } from '@@/js/config.js';
 import * as Misskey from 'cherrypick-js';
 import { readAndCompressImage } from '@misskey-dev/browser-image-resizer';
 import isAnimated from 'is-file-animated';
@@ -106,6 +107,12 @@ export type UploaderItem = {
 
 export function getUploadName(item: UploaderItem): string {
 	return item.name + (item.name.endsWith(item.suffix) ? '' : item.suffix);
+}
+
+// uploadOption の ko-KR 文型が、この文型を持たない他言語の欠落キーへフォールバックするため、ko-KR のときだけ使う
+function compressionOptionText(level: string, quality: string, size: string) {
+	if (lang === 'ko-KR') return i18n.tsx._compression.uploadOption({ level, quality, size });
+	return `${level} (${quality}; ${size})`;
 }
 
 function getCompressionSettings(level: 0 | 1 | 2 | 3) {
@@ -531,17 +538,17 @@ export function useUploader(options: {
 					type: 'divider',
 				}, {
 					type: 'radioOption',
-					text: i18n.tsx._compression.uploadOption({ level: i18n.ts.low, quality: i18n.ts._compression._quality.high, size: i18n.ts._compression._size.large }),
+					text: compressionOptionText(i18n.ts.low, i18n.ts._compression._quality.high, i18n.ts._compression._size.large),
 					active: computed(() => item.compressionLevel === 1),
 					action: () => changeCompressionLevel(1),
 				}, {
 					type: 'radioOption',
-					text: i18n.tsx._compression.uploadOption({ level: i18n.ts.medium, quality: i18n.ts._compression._quality.medium, size: i18n.ts._compression._size.medium }),
+					text: compressionOptionText(i18n.ts.medium, i18n.ts._compression._quality.medium, i18n.ts._compression._size.medium),
 					active: computed(() => item.compressionLevel === 2),
 					action: () => changeCompressionLevel(2),
 				}, {
 					type: 'radioOption',
-					text: i18n.tsx._compression.uploadOption({ level: i18n.ts.high, quality: i18n.ts._compression._quality.low, size: i18n.ts._compression._size.small }),
+					text: compressionOptionText(i18n.ts.high, i18n.ts._compression._quality.low, i18n.ts._compression._size.small),
 					active: computed(() => item.compressionLevel === 3),
 					action: () => changeCompressionLevel(3),
 				}],
