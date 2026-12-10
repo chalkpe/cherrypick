@@ -145,9 +145,12 @@ function clear() {
 // Give each SVG text row the measured page width so it cannot wrap or clip.
 function fitRecapTag(tag: HTMLElement) {
 	const { width, height } = tag.getBoundingClientRect();
-	const lineHeight = parseFloat(window.getComputedStyle(tag).lineHeight);
+	// Measure the browser's line box, including when line-height is normal.
+	tag.style.webkitLineClamp = '1';
+	const lineHeight = tag.getBoundingClientRect().height;
+	tag.style.removeProperty('-webkit-line-clamp');
 	tag.style.display = 'block';
-	if (height < lineHeight * 1.5) return;
+	const singleLine = height === lineHeight;
 
 	const truncated = tag.getBoundingClientRect().height > height;
 	const segments = Array.from(new Intl.Segmenter(lang, { granularity: 'grapheme' }).segment(tag.textContent ?? ''), part => part.segment);
@@ -159,14 +162,17 @@ function fitRecapTag(tag: HTMLElement) {
 	svg.style.fill = 'currentColor';
 	tag.replaceChildren(svg);
 
-	function addRow(y: number, suffix: string, fit: boolean) {
+	function addRow(y: number, fit: boolean, ellipsize = false) {
 		const row = window.document.createElementNS(ns, 'text');
 		row.setAttribute('y', String(y));
 		row.setAttribute('dominant-baseline', 'central');
 		if (window.getComputedStyle(tag).direction === 'rtl') row.setAttribute('x', String(width));
 		svg.appendChild(row);
 		let count = segments.length;
-		if (fit) {
+		row.textContent = segments.join('');
+		let suffix = '';
+		if (fit && row.getComputedTextLength() > width) {
+			if (ellipsize) suffix = '…';
 			let low = 0;
 			while (low < count) {
 				const mid = Math.ceil((low + count) / 2);
@@ -180,8 +186,8 @@ function fitRecapTag(tag: HTMLElement) {
 		row.setAttribute('lengthAdjust', 'spacingAndGlyphs');
 	}
 
-	addRow(lineHeight / 2, '', true);
-	addRow(lineHeight * 1.5, truncated ? '…' : '', truncated);
+	addRow(lineHeight / 2, !singleLine);
+	if (!singleLine && segments.length > 0) addRow(height / 2 + lineHeight / 2, truncated, true);
 }
 
 async function load() {
