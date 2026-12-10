@@ -5,17 +5,62 @@
 
 import { getProxiedImageUrl } from '@/utility/media-proxy.js';
 
+function frameToPng(source: HTMLImageElement | HTMLVideoElement, width: number, height: number) {
+	const naturalWidth = source instanceof HTMLVideoElement ? source.videoWidth : source.naturalWidth;
+	const naturalHeight = source instanceof HTMLVideoElement ? source.videoHeight : source.naturalHeight;
+	const scale = Math.min(1, Math.max(width / naturalWidth, height / naturalHeight));
+	const canvas = window.document.createElement('canvas');
+	canvas.width = Math.max(1, Math.round(naturalWidth * scale));
+	canvas.height = Math.max(1, Math.round(naturalHeight * scale));
+	canvas.getContext('2d')!.drawImage(source, 0, 0, canvas.width, canvas.height);
+	return canvas.toDataURL('image/png');
+}
+
 async function freezeImage(url: string, width: number, height: number) {
 	const image = new Image();
 	image.crossOrigin = 'anonymous';
 	image.src = url;
 	await image.decode();
-	const canvas = window.document.createElement('canvas');
-	const scale = Math.min(1, Math.max(width / image.naturalWidth, height / image.naturalHeight));
-	canvas.width = Math.max(1, Math.round(image.naturalWidth * scale));
-	canvas.height = Math.max(1, Math.round(image.naturalHeight * scale));
-	canvas.getContext('2d')!.drawImage(image, 0, 0, canvas.width, canvas.height);
-	return canvas.toDataURL('image/png');
+	return frameToPng(image, width, height);
+}
+
+async function freezeVideo(video: HTMLVideoElement) {
+	// The capture stage never intersects the viewport, so useVideoPreview won't seek.
+	// Even HAVE_ENOUGH_DATA can precede a drawable first frame in Chromium.
+	await new Promise<void>((resolve, reject) => {
+		const controller = new AbortController();
+		const options = { signal: controller.signal };
+		const finish = (ready: boolean) => {
+			controller.abort();
+			window.clearTimeout(timer);
+			if (ready) resolve();
+			else reject(new Error('Video frame unavailable'));
+		};
+		const timer = window.setTimeout(() => finish(false), 3000);
+		const seek = () => {
+			try {
+				video.currentTime = 0;
+			} catch {
+				finish(false);
+			}
+		};
+		video.addEventListener('error', () => finish(false), { ...options, capture: true });
+		const frameReady = () => {
+			if (!video.seeking && video.readyState >= video.HAVE_CURRENT_DATA) finish(true);
+		};
+		video.addEventListener('seeked', frameReady, options);
+		video.addEventListener('loadeddata', frameReady, options);
+		video.preload = 'auto';
+		if (video.error || video.networkState === video.NETWORK_NO_SOURCE) finish(false);
+		else if (video.readyState >= video.HAVE_METADATA) seek();
+		else video.addEventListener('loadedmetadata', seek, options);
+	});
+
+	const image = new Image();
+	image.className = video.className;
+	image.src = frameToPng(video, video.clientWidth * 2, video.clientHeight * 2);
+	await image.decode();
+	video.replaceWith(image);
 }
 
 export async function captureRecap(card: HTMLElement): Promise<Blob> {
@@ -34,6 +79,8 @@ export async function captureRecap(card: HTMLElement): Promise<Blob> {
 		image.src = data;
 		await image.decode();
 	}));
+	// Keep failed or cross-origin frames out of html-to-image's unguarded video draw.
+	await Promise.allSettled(Array.from(card.querySelectorAll('video'), freezeVideo));
 	// The theme declares multiple CJK families and weights. Embedding every fallback
 	// face can exceed WebKit's SVG decoder limit even on a short card.
 	const fontCSS = new CSSStyleSheet();
@@ -50,7 +97,7 @@ export async function captureRecap(card: HTMLElement): Promise<Blob> {
 	const { width, height } = card.getBoundingClientRect();
 	if (!width || !height) throw new Error('The recap card has no visible area');
 	const svg = new Image();
-	svg.src = await toSvg(card, { width, height, fontEmbedCSS, imagePlaceholder: placeholder });
+	svg.src = await toSvg(card, { width, height, fontEmbedCSS, imagePlaceholder: placeholder, filter: node => !(node instanceof HTMLVideoElement) });
 	await svg.decode();
 	const canvas = window.document.createElement('canvas');
 	canvas.width = 1080;
