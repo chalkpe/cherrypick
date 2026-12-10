@@ -141,23 +141,47 @@ function clear() {
 	sharing.value = false;
 }
 
-// Chromium serializes the clamped box as flow-root in the SVG clone.
-// Fit a literal ellipsis in the original two-line box before capture.
+// WebKit can use a wider Hangul fallback when painting the SVG foreignObject.
+// Give each SVG text row the measured page width so it cannot wrap or clip.
 function fitRecapTag(tag: HTMLElement) {
-	const height = tag.getBoundingClientRect().height;
+	const { width, height } = tag.getBoundingClientRect();
+	const lineHeight = parseFloat(window.getComputedStyle(tag).lineHeight);
 	tag.style.display = 'block';
-	if (tag.getBoundingClientRect().height <= height) return;
+	if (height < lineHeight * 1.5) return;
 
+	const truncated = tag.getBoundingClientRect().height > height;
 	const segments = Array.from(new Intl.Segmenter(lang, { granularity: 'grapheme' }).segment(tag.textContent ?? ''), part => part.segment);
-	let low = 0;
-	let high = segments.length;
-	while (low < high) {
-		const mid = Math.ceil((low + high) / 2);
-		tag.textContent = segments.slice(0, mid).join('') + '…';
-		if (tag.getBoundingClientRect().height <= height) low = mid;
-		else high = mid - 1;
+	const ns = 'http://www.w3.org/2000/svg';
+	const svg = window.document.createElementNS(ns, 'svg');
+	svg.setAttribute('width', String(width));
+	svg.setAttribute('height', String(height));
+	svg.style.display = 'block';
+	svg.style.fill = 'currentColor';
+	tag.replaceChildren(svg);
+
+	function addRow(y: number, suffix: string, fit: boolean) {
+		const row = window.document.createElementNS(ns, 'text');
+		row.setAttribute('y', String(y));
+		row.setAttribute('dominant-baseline', 'central');
+		if (window.getComputedStyle(tag).direction === 'rtl') row.setAttribute('x', String(width));
+		svg.appendChild(row);
+		let count = segments.length;
+		if (fit) {
+			let low = 0;
+			while (low < count) {
+				const mid = Math.ceil((low + count) / 2);
+				row.textContent = segments.slice(0, mid).join('') + suffix;
+				if (row.getComputedTextLength() <= width) low = mid;
+				else count = mid - 1;
+			}
+		}
+		row.textContent = segments.splice(0, count).join('') + suffix;
+		row.setAttribute('textLength', String(Math.min(width, row.getComputedTextLength())));
+		row.setAttribute('lengthAdjust', 'spacingAndGlyphs');
 	}
-	tag.textContent = segments.slice(0, low).join('') + '…';
+
+	addRow(lineHeight / 2, '', true);
+	addRow(lineHeight * 1.5, truncated ? '…' : '', truncated);
 }
 
 async function load() {
