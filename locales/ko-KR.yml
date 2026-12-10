@@ -4469,3 +4469,16 @@ _noteCleanup:
   confirmationError: "켜거나 끄려면 확인이 필요해요."
   selectionError: "선택한 규칙을 사용할 수 없어요. 다시 불러온 뒤 규칙을 선택해 주세요."
   keepRunError: "남기기 규칙은 자동 정리를 사용할 수 없어요."
+
+_annualRecap:
+  title: "나의 연말 결산"
+  renoted: "가장 많이 리노트된 노트"
+  reacted: "가장 많은 리액션을 받은 노트"
+  activity: "올해의 활동"
+  days: "노트를 쓴 날"
+  streak: "최장 연속 작성일"
+  tag: "가장 많이 쓴 해시태그"
+  reactions: "자주 쓴 리액션"
+  scope: "채널 밖으로 공유할 수 있는 전체·홈 공개 노트를 집계해요. 로컬 전용 노트는 제외해요."
+  unavailable: "12월 10일부터 31일까지(UTC) 열 수 있어요."
+  empty: "올해 집계할 활동이 없어요."

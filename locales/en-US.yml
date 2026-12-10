@@ -4463,3 +4463,16 @@ _noteCleanup:
   confirmationError: "Confirm before turning the rule on or off."
   selectionError: "A selected rule is unavailable. Reload and choose the rules again."
   keepRunError: "Keep rules cannot use automatic cleanup."
+
+_annualRecap:
+  title: "My year in review"
+  renoted: "Most renoted note"
+  reacted: "Most reacted note"
+  activity: "Activity this year"
+  days: "Days posted"
+  streak: "Longest streak (days)"
+  tag: "Most used hashtag"
+  reactions: "My top reactions"
+  scope: "Public and home notes shareable outside their channel. Excludes local-only notes."
+  unavailable: "Available December 10–31 (UTC)."
+  empty: "No activity to show this year."

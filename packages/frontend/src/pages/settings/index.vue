@@ -43,6 +43,7 @@ import MkInfo from '@/components/MkInfo.vue';
 import MkSuperMenu from '@/components/MkSuperMenu.vue';
 import { $i } from '@/i.js';
 import { clearCache } from '@/utility/clear-cache.js';
+import { misskeyApi } from '@/utility/misskey-api.js';
 import { instance } from '@/instance.js';
 import { definePage, provideMetadataReceiver, provideReactiveMetadata } from '@/page.js';
 import * as os from '@/os.js';
@@ -82,8 +83,15 @@ function skipAutoBackup() {
 	store.set('showPreferencesAutoCloudBackupSuggestion', false);
 }
 
+const recapAvailable = ref(false);
+
 const menuDef = computed<SuperMenuDef[]>(() => [{
-	items: [{
+	items: [...(recapAvailable.value ? [{
+		icon: 'ti ti-gift',
+		text: i18n.ts._annualRecap.title,
+		to: '/settings/annual-recap',
+		active: currentPage.value?.route.name === 'annual-recap',
+	}] : []), {
 		icon: 'ti ti-user',
 		text: i18n.ts.profile,
 		to: '/settings/profile',
@@ -215,6 +223,12 @@ const menuDef = computed<SuperMenuDef[]>(() => [{
 }]);
 
 onMounted(() => {
+	if ($i) {
+		misskeyApi('i/annual-recap', { statusOnly: true }).then(result => {
+			recapAvailable.value = result.available;
+		}).catch(() => { recapAvailable.value = false; });
+	}
+
 	if (el.value == null) return; // TSを黙らすため
 
 	ro.observe(el.value);

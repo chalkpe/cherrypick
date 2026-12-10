@@ -17271,4 +17271,50 @@ export interface Locale extends ILocale {
          */
         "keepRunError": string;
     };
+    "_annualRecap": {
+        /**
+         * 私の年間まとめ
+         */
+        "title": string;
+        /**
+         * 一番リノートされたノート
+         */
+        "renoted": string;
+        /**
+         * 一番リアクションされたノート
+         */
+        "reacted": string;
+        /**
+         * 今年の活動
+         */
+        "activity": string;
+        /**
+         * 投稿した日数
+         */
+        "days": string;
+        /**
+         * 最長連続投稿日数
+         */
+        "streak": string;
+        /**
+         * 一番使ったハッシュタグ
+         */
+        "tag": string;
+        /**
+         * よく使ったリアクション
+         */
+        "reactions": string;
+        /**
+         * チャンネル外に共有できる公開・ホームのノートが対象です。ローカルのみに限定したノートを除きます。
+         */
+        "scope": string;
+        /**
+         * 12月10日から31日まで（UTC）利用できます。
+         */
+        "unavailable": string;
+        /**
+         * 今年の集計対象の活動はありません。
+         */
+        "empty": string;
+    };
 }

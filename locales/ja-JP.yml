@@ -4600,3 +4600,16 @@ _noteCleanup:
   confirmationError: "オン・オフの切り替えには確認が必要です。"
   selectionError: "選択したルールを利用できません。再読み込みしてルールを選び直してください。"
   keepRunError: "残すルールでは自動整理を使えません。"
+
+_annualRecap:
+  title: "私の年間まとめ"
+  renoted: "一番リノートされたノート"
+  reacted: "一番リアクションされたノート"
+  activity: "今年の活動"
+  days: "投稿した日数"
+  streak: "最長連続投稿日数"
+  tag: "一番使ったハッシュタグ"
+  reactions: "よく使ったリアクション"
+  scope: "チャンネル外に共有できる公開・ホームのノートが対象です。ローカルのみに限定したノートを除きます。"
+  unavailable: "12月10日から31日まで（UTC）利用できます。"
+  empty: "今年の集計対象の活動はありません。"

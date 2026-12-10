@@ -1,0 +1,198 @@
+<!--
+SPDX-FileCopyrightText: noridev and cherrypick-project
+SPDX-License-Identifier: AGPL-3.0-only
+-->
+
+<template>
+<div class="_gaps">
+	<h1 :class="$style.heading"><i class="ti ti-gift"></i> {{ labels.title }}</h1>
+	<MkLoading v-if="busy"/>
+	<MkButton v-if="failed" @click="load">{{ i18n.ts.retry }}</MkButton>
+	<p v-if="result && !result.available">{{ labels.unavailable }}</p>
+	<p v-else-if="stats && !hasActivity">{{ labels.empty }}</p>
+	<template v-if="image">
+		<button class="_button" :disabled="sharing" :aria-label="i18n.ts.shareWithNote" @click="share"><img :src="image" :alt="description" :class="$style.preview"/></button>
+		<MkButton primary :disabled="sharing" @click="share">{{ i18n.ts.shareWithNote }}</MkButton>
+		<p>{{ scope }}</p>
+		<details><summary>{{ i18n.ts.caption }}</summary><p :class="$style.description">{{ description }}</p></details>
+		<MkA v-for="item in featured" :key="item.note.id" :to="`/notes/${item.note.id}`">{{ item.title }}</MkA>
+	</template>
+	<div v-if="stats && hasActivity && !image" :class="$style.stage" inert aria-hidden="true">
+		<div ref="card" :class="$style.card">
+			<header :class="$style.cover">
+				<div><b>CherryPick</b><h1>{{ labels.title }}</h1><span>{{ account }}</span></div>
+				<strong>{{ year }}</strong>
+			</header>
+			<section v-for="item in featured" :key="item.note.id">
+				<h2>{{ item.title }} <span v-if="item.reacted">{{ item.note.reactionCount }}</span></h2>
+				<MkNote :note="item.note" recap mock/>
+			</section>
+			<section :class="$style.activity">
+				<h2>{{ labels.activity }}</h2>
+				<div :class="$style.metrics">
+					<div v-for="[label, value] in metrics" :key="label"><b>{{ value }}</b>{{ label }}</div>
+				</div>
+				<div :class="$style.chart">
+					<div v-for="(count, index) in stats.months" :key="index">
+						<small v-if="count && index === peak">{{ count }}</small>
+						<i :class="{ [$style.peak]: index === peak }" :style="{ height: (count / maxMonth * 55) + 'px' }"></i>
+						<small>{{ index + 1 }}</small>
+					</div>
+				</div>
+			</section>
+			<div :class="$style.bottom">
+				<section v-if="stats.tag" :class="$style.tag"><h2>{{ labels.tag }}</h2><b>#{{ stats.tag.name }}</b><p>{{ i18n.ts.notesCount }} · {{ stats.tag.count }}</p></section>
+				<section v-if="stats.reactions.length"><h2>{{ labels.reactions }}</h2>
+					<div v-for="(reaction, index) in stats.reactions" :key="reaction.name" :class="$style.rank">
+						<span>{{ index + 1 }}</span><MkReactionIcon :reaction="reaction.name"/><b>{{ reaction.count }}</b>
+					</div>
+				</section>
+			</div>
+		</div>
+	</div>
+</div>
+</template>
+
+<script lang="ts" setup>
+import { computed, nextTick, onBeforeUnmount, onMounted, provide, ref, shallowRef, useTemplateRef } from 'vue';
+import type { entities } from 'cherrypick-js';
+import { host, lang } from '@@/js/config.js';
+import { DI } from '@/di.js';
+import MkButton from '@/components/MkButton.vue';
+import MkNote from '@/components/MkNote.vue';
+import MkReactionIcon from '@/components/MkReactionIcon.vue';
+import { $i } from '@/i.js';
+import { i18n } from '@/i18n.js';
+import * as os from '@/os.js';
+import { definePage } from '@/page.js';
+import { misskeyApi } from '@/utility/misskey-api.js';
+import { uploadFile } from '@/utility/drive.js';
+import { prefer } from '@/preferences.js';
+import { captureRecap } from '@/utility/capture-recap.js';
+
+provide(DI.annualRecapCapture, true);
+const labels = i18n.ts._annualRecap;
+const account = `@${$i?.username}@${host}`;
+const result = shallowRef<entities.IAnnualRecapResponse>();
+const stats = computed(() => result.value?.stats);
+const year = computed(() => result.value?.asOf.slice(0, 4));
+const scope = computed(() => result.value ? new Date(result.value.asOf).toLocaleDateString(lang, { timeZone: 'UTC' }) + ' UTC · ' + labels.scope : '');
+const hasActivity = computed(() => stats.value && (stats.value.notesCount || stats.value.reactions.length));
+const metrics = computed<[string, number][]>(() => stats.value ? [
+	[i18n.ts.notesCount, stats.value.notesCount], [labels.days, stats.value.activeDays], [labels.streak, stats.value.longestStreak],
+] : []);
+const maxMonth = computed(() => Math.max(1, ...(stats.value?.months ?? [])));
+const peak = computed(() => stats.value?.months.indexOf(maxMonth.value));
+const featured = computed(() => {
+	const { mostRenoted, mostReacted } = stats.value ?? {};
+	const same = mostRenoted && mostRenoted.id === mostReacted?.id;
+	const items = [];
+	if (mostRenoted) items.push({ note: mostRenoted, title: same ? labels.renoted + ' · ' + labels.reacted : labels.renoted, reacted: !!same });
+	if (mostReacted && !same) items.push({ note: mostReacted, title: labels.reacted, reacted: true });
+	return items;
+});
+
+function describeNote({ note, title }: typeof featured.value[number]) {
+	const counts = Object.entries(note.reactions).filter(([, count]) => count > 0)
+		.map(([name, count]) => name + ' ×' + count).join(' ');
+	const content = note.cw ?? [note.text, ...(note.files ?? []).map(file => file.isSensitive ? i18n.ts.sensitive : file.comment ?? file.name)].filter(Boolean).join(' ');
+	return [title, new Date(note.createdAt).toLocaleDateString(lang), i18n.ts.renotes + ' ' + note.renoteCount, counts, content].filter(Boolean).join(' · ');
+}
+
+const description = computed(() => [
+	`${year.value} ${labels.title} · ${account}`, scope.value,
+	metrics.value.map(([k, v]) => k + ' ' + v).join(' · '),
+	stats.value?.months.map((n, i) => (i + 1) + ': ' + n).join(', '),
+	stats.value?.tag && '#' + stats.value.tag.name + ' ×' + stats.value.tag.count,
+	stats.value?.reactions.map(r => r.name + ' ×' + r.count).join(' · '),
+	...featured.value.map(describeNote),
+].filter(Boolean).join('\n'));
+// Multipart uploads normalize line breaks to CRLF. Keep the Drive caption within its 512-character limit.
+const caption = computed(() => {
+	const text = description.value.replace(/\s+/g, ' ').trim();
+	return text.length <= 512 ? text : text.slice(0, 511).replace(/[\uD800-\uDBFF]$/u, '') + '…';
+});
+const card = useTemplateRef('card');
+const image = ref('');
+const busy = ref(true);
+const failed = ref(false);
+const sharing = ref(false);
+let blob: Blob | null = null;
+let disposed = false;
+
+async function load() {
+	busy.value = true;
+	failed.value = false;
+	try {
+		result.value = await misskeyApi('i/annual-recap', {});
+		await nextTick();
+		if (!card.value || disposed) return;
+		blob = await captureRecap(card.value);
+		if (!disposed) image.value = URL.createObjectURL(blob);
+	} catch (err) {
+		failed.value = true;
+		if (!disposed) os.alert({ type: 'error', title: i18n.ts.somethingHappened, text: err instanceof Error ? err.message : undefined });
+	} finally {
+		busy.value = false;
+	}
+}
+
+async function share() {
+	if (!blob || sharing.value) return;
+	sharing.value = true;
+	try {
+		const file = await uploadFile(blob, {
+			name: `CherryPick-${year.value}.png`, folderId: prefer.s.uploadFolder,
+			caption: caption.value,
+		}).filePromise.catch(() => null);
+		if (file && !disposed) await os.post({ initialFiles: [file], instant: true });
+	} finally {
+		sharing.value = false;
+	}
+}
+
+onMounted(load);
+onBeforeUnmount(() => {
+	disposed = true;
+	if (image.value) URL.revokeObjectURL(image.value);
+});
+definePage(() => ({ title: labels.title, icon: 'ti ti-gift' }));
+</script>
+
+<style lang="scss" module>
+.heading { margin: 0; font-size: 1.4em; }
+.description { white-space: pre-line; overflow-wrap: anywhere; }
+.preview { display: block; width: 100%; max-width: 540px; margin: auto; }
+.stage { position: fixed; left: -200vw; top: 0; pointer-events: none; }
+.card {
+	text-align: start; color-scheme: light; box-sizing: border-box; width: 540px; padding: 28px; background: #491427; color: #fff7f7;
+	display: grid; gap: 12px; font-size: 16px; font-variant-numeric: tabular-nums;
+	--MI_THEME-fg: #351a24; --MI_THEME-panel: #fff7f7; --MI_THEME-accent: #be1f45;
+	--MI_THEME-buttonBg: #fae7e8; --MI_THEME-accentedBg: #f5c7ca; --MI_THEME-link: #be1f45;
+	--MI_THEME-bg: #fae7e8; --MI_THEME-fgHighlighted: #351a24;
+	* { animation-play-state: paused !important; transition: none !important; }
+	> section, .bottom > section { background: #fff7f7; color: #351a24; border-radius: 12px; padding: 16px; min-width: 0; }
+	h1, h2, .tag p { margin: 0; }
+	h2 { font-size: 19px; margin-bottom: 12px; }
+	h2 span { float: right; color: #be1f45; }
+	.activity { background: #fae7e8; }
+	.bottom .tag { background: #f5c7ca; flex-grow: 55; }
+}
+.cover { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.cover div { min-width: 0; }
+.cover span, .tag > b { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+.cover h1 { font-size: 38px; line-height: 1.05; margin: 8px 0; }
+.cover strong { font: bold italic 74px Georgia, serif; }
+.metrics, .chart, .bottom { display: flex; gap: 12px; }
+.metrics > div { flex: 1; }
+.metrics b { display: block; font-size: 36px; line-height: 1.2; }
+.chart { margin-top: 15px; height: 91px; align-items: end; gap: 4px; text-align: center; }
+.chart > div { flex: 1; min-width: 0; }
+.chart i { display: block; background: #d893a5; }
+.chart .peak { background: #be1f45; }
+.bottom > section { flex: 45 1 0; }
+.bottom .tag { flex-grow: 55; }
+.tag b { font-size: 26px; }
+.rank :is(img, span) { max-width: 100%; object-fit: contain; }
+.rank { display: grid; grid-template-columns: 2ch 1fr auto; align-items: center; gap: 10px; margin-top: 6px; }
+</style>

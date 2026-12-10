@@ -225,6 +225,10 @@ export const ROUTE_DEF = [{
 		name: 'other',
 		component: page(() => import('@/pages/settings/other.vue')),
 	}, {
+		path: '/annual-recap',
+		name: 'annual-recap',
+		component: page(() => import('@/pages/settings/annual-recap.vue')),
+	}, {
 		path: '/account-stats',
 		name: 'other',
 		component: page(() => import('@/pages/settings/account-stats.vue')),
