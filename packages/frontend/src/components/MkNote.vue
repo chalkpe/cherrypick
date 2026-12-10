@@ -515,6 +515,7 @@ const { $note: $appearNote, subscribe: subscribeManuallyToNoteCapture } = useNot
 	note: appearNote,
 	parentNote: note,
 	mock: props.mock,
+	snapshot: props.recap,
 });
 
 const rootEl = useTemplateRef('rootEl');

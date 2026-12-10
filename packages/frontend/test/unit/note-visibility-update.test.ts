@@ -5,9 +5,9 @@
 
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { cleanup, render } from '@testing-library/vue';
-import { defineComponent, h } from 'vue';
+import { defineComponent, h, nextTick } from 'vue';
 import type * as Misskey from 'cherrypick-js';
-import { useNoteCapture } from '@/composables/use-note-capture.js';
+import { noteEvents, useNoteCapture } from '@/composables/use-note-capture.js';
 
 const mocks = vi.hoisted(() => ({
 	api: vi.fn(),
@@ -85,4 +85,23 @@ test('an older refetch cannot restore content after a newer access denial', asyn
 	resolveOld({ text: 'stale content' });
 	await Promise.resolve();
 	expect(note.text).toBeNull();
+});
+
+test('keeps recap poll choices anonymous when another view receives the viewer vote', async () => {
+	const choice = { text: 'A', votes: 1, isVoted: false };
+	const note = {
+		id: 'poll', reactions: {}, reactionCount: 0, reactionEmojis: {}, poll: { choices: [choice] },
+	} as unknown as Misskey.entities.Note;
+	const view = (recap: boolean) => render(defineComponent({
+		setup() {
+			const { $note } = useNoteCapture({ note, parentNote: null, mock: true, snapshot: recap });
+			return () => h('span', JSON.stringify($note.pollChoices));
+		},
+	})).container;
+	const recap = view(true);
+	const mock = view(false);
+	noteEvents.emit('pollVoted:poll', { userId: 'viewer', choice: 0 });
+	await nextTick();
+	expect(JSON.parse(recap.textContent!)).toEqual([choice]);
+	expect(JSON.parse(mock.textContent!)).toEqual([{ ...choice, votes: 2, isVoted: true }]);
 });

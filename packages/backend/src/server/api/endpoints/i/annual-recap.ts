@@ -70,8 +70,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> {
 				.leftJoin('note.channel', 'channel')
 				.where("note.visibility IN ('home', 'public')")
 				.andWhere('note.localOnly = FALSE')
-				.andWhere(`(jsonb_typeof(note."deliveryTargets"->'hosts') IS DISTINCT FROM 'array'
-					OR (note."deliveryTargets"->>'mode' = 'exclude' AND note."deliveryTargets"->'hosts' = '[]'::jsonb))`)
+				.andWhere(`jsonb_typeof(note."deliveryTargets"->'hosts') IS DISTINCT FROM 'array'`)
 				.andWhere('user.isSuspended = FALSE')
 				.andWhere('(note.channelId IS NULL OR (channel.isSensitive = FALSE AND channel.allowRenoteToExternal = TRUE))');
 			this.queryService.generateNoteContentVisibilityQuery(publicNotes, null, true);
