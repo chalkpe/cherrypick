@@ -194,8 +194,14 @@ export class ApNoteService {
 		const uri = getOneApId(note.attributedTo);
 
 		// ローカルで投稿者を検索し、もし凍結されていたらスキップ
-		// eslint-disable-next-line no-param-reassign
-		actor ??= await this.apPersonService.fetchPerson(uri) as MiRemoteUser | undefined;
+		if (actor == null) {
+			// eslint-disable-next-line no-param-reassign
+			actor = await this.apPersonService.fetchPerson(uri) as MiRemoteUser | undefined;
+			// Activity sender is refreshed by performActivity
+			// Only refresh other authors here(renote, quote, reply targets)
+			if (actor != null && actor.host != null) this.apPersonService.refreshPersonIfStale(actor);
+		}
+
 		if (actor && actor.isSuspended) {
 			throw new IdentifiableError('85ab9bd7-3a41-4530-959d-f07073900109', 'actor has been suspended');
 		}
@@ -492,7 +498,11 @@ export class ApNoteService {
 		try {
 			//#region このサーバーに既に登録されていたらそれを返す
 			const exist = await this.fetchNote(uri);
-			if (exist) return exist;
+			if (exist) {
+				// Also refresh author of an already known note (old note renoted again)
+				void this.apPersonService.refreshPersonIfStaleById(exist.userId);
+				return exist;
+			}
 			//#endregion
 
 			if (this.utilityService.isUriLocal(uri)) {

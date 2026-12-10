@@ -4945,6 +4945,14 @@ export interface Locale extends ILocale {
      */
     "sendPushNotificationReadMessageCaption": string;
     /**
+     * 通知種別ごとのプッシュ設定
+     */
+    "pushNotificationTypeSettings": string;
+    /**
+     * この端末のプッシュ通知のみを種別ごとに無効にします。アプリ内の通知一覧には影響しません。
+     */
+    "pushNotificationTypeSettingsCaption": string;
+    /**
      * ブラウザの通知設定を許可してください
      */
     "pleaseAllowPushNotification": string;

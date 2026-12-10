@@ -41747,6 +41747,7 @@ export interface operations {
                         userId: string;
                         endpoint: string;
                         sendReadMessage: boolean;
+                        mutedNotificationTypes: ('note' | 'follow' | 'mention' | 'reply' | 'renote' | 'quote' | 'reaction' | 'pollEnded' | 'noteCleanupProtectionFailed' | 'noteCleanupCompleted' | 'scheduledNotePosted' | 'scheduledNotePostFailed' | 'receiveFollowRequest' | 'followRequestAccepted' | 'groupInvited' | 'roleAssigned' | 'chatRoomInvitationReceived' | 'achievementEarned' | 'exportCompleted' | 'login' | 'createToken' | 'app' | 'test')[] | null;
                     };
                 };
             };
@@ -41816,6 +41817,7 @@ export interface operations {
                         userId: string;
                         endpoint: string;
                         sendReadMessage: boolean;
+                        mutedNotificationTypes: ('note' | 'follow' | 'mention' | 'reply' | 'renote' | 'quote' | 'reaction' | 'pollEnded' | 'noteCleanupProtectionFailed' | 'noteCleanupCompleted' | 'scheduledNotePosted' | 'scheduledNotePostFailed' | 'receiveFollowRequest' | 'followRequestAccepted' | 'groupInvited' | 'roleAssigned' | 'chatRoomInvitationReceived' | 'achievementEarned' | 'exportCompleted' | 'login' | 'createToken' | 'app' | 'test')[] | null;
                     } | null;
                 };
             };
@@ -41951,6 +41953,7 @@ export interface operations {
                 'application/json': {
                     endpoint: string;
                     sendReadMessage?: boolean;
+                    mutedNotificationTypes?: ('note' | 'follow' | 'mention' | 'reply' | 'renote' | 'quote' | 'reaction' | 'pollEnded' | 'noteCleanupProtectionFailed' | 'noteCleanupCompleted' | 'scheduledNotePosted' | 'scheduledNotePostFailed' | 'receiveFollowRequest' | 'followRequestAccepted' | 'groupInvited' | 'roleAssigned' | 'chatRoomInvitationReceived' | 'achievementEarned' | 'exportCompleted' | 'login' | 'createToken' | 'app' | 'test')[] | null;
                 };
             };
         };
@@ -41965,6 +41968,7 @@ export interface operations {
                         userId: string;
                         endpoint: string;
                         sendReadMessage: boolean;
+                        mutedNotificationTypes: ('note' | 'follow' | 'mention' | 'reply' | 'renote' | 'quote' | 'reaction' | 'pollEnded' | 'noteCleanupProtectionFailed' | 'noteCleanupCompleted' | 'scheduledNotePosted' | 'scheduledNotePostFailed' | 'receiveFollowRequest' | 'followRequestAccepted' | 'groupInvited' | 'roleAssigned' | 'chatRoomInvitationReceived' | 'achievementEarned' | 'exportCompleted' | 'login' | 'createToken' | 'app' | 'test')[] | null;
                     };
                 };
             };

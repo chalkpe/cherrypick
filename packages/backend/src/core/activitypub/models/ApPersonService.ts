@@ -80,6 +80,7 @@ export class ApPersonService implements OnModuleInit {
 	private apLoggerService: ApLoggerService;
 	private accountMoveService: AccountMoveService;
 	private logger: Logger;
+	private readonly staleActorRefreshes = new Set<string>();
 
 	constructor(
 		private moduleRef: ModuleRef,
@@ -776,6 +777,40 @@ export class ApPersonService implements OnModuleInit {
 		// eslint-disable-next-line no-param-reassign
 		if (resolver == null) resolver = await this.apResolverService.createResolver();
 		return await this.createPerson(uri, resolver);
+	}
+
+	/**
+	 * 오래된 원격 사용자의 프로필을 백그라운드로 갱신한다.
+	 * 진행 중 목록으로 같은 사용자의 중복 갱신을 묶고, 시도 전에 lastFetchedAt을 기록해 실패해도 하루 동안 재시도하지 않는다.
+	 */
+	@bindThis
+	public refreshPersonIfStale(user: MiRemoteUser): void {
+		if (user.isSuspended) return;
+
+		const actorUri = user.uri;
+		if (actorUri && !this.staleActorRefreshes.has(actorUri)
+			&& (user.lastFetchedAt == null || Date.now() - user.lastFetchedAt.getTime() > 1000 * 60 * 60 * 24)) {
+			this.staleActorRefreshes.add(actorUri);
+			setImmediate(async () => {
+				try {
+					// 실패한 갱신을 바로 재시도하지 않도록 시도 전에 기록한다
+					await this.usersRepository.update(user.id, { lastFetchedAt: new Date() });
+					// 캐시가 옛 lastFetchedAt을 들고 있으면 그동안 재시도가 일어나므로, 모든 프로세스의 캐시가 DB에서 다시 읽게 한다
+					this.globalEventService.publishInternalEvent('remoteUserUpdated', { id: user.id });
+					await this.updatePerson(actorUri);
+				} catch (err) {
+					this.logger.error(err instanceof Error || typeof err === 'string' ? err : new Error('Stale actor refresh failed', { cause: err }));
+				} finally {
+					this.staleActorRefreshes.delete(actorUri);
+				}
+			});
+		}
+	}
+
+	@bindThis
+	public async refreshPersonIfStaleById(userId: MiRemoteUser['id']): Promise<void> {
+		const user = await this.cacheService.findUserById(userId).catch(() => null);
+		if (user != null && user.host != null) this.refreshPersonIfStale(user as MiRemoteUser);
 	}
 
 	@bindThis

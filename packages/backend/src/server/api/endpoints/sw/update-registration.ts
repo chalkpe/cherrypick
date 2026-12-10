@@ -4,10 +4,11 @@
  */
 
 import { Inject, Injectable } from '@nestjs/common';
-import type { SwSubscriptionsRepository } from '@/models/_.js';
+import type { MiSwSubscription, SwSubscriptionsRepository } from '@/models/_.js';
 import { Endpoint } from '@/server/api/endpoint-base.js';
 import { DI } from '@/di-symbols.js';
 import { PushNotificationService } from '@/core/PushNotificationService.js';
+import { notificationTypes } from '@/types.js';
 import { ApiError } from '../../error.js';
 
 export const meta = {
@@ -34,6 +35,14 @@ export const meta = {
 				type: 'boolean',
 				optional: false, nullable: false,
 			},
+			mutedNotificationTypes: {
+				type: 'array',
+				optional: false, nullable: true,
+				items: {
+					type: 'string',
+					enum: [...notificationTypes],
+				},
+			},
 		},
 	},
 	errors: {
@@ -50,6 +59,15 @@ export const paramDef = {
 	properties: {
 		endpoint: { type: 'string' },
 		sendReadMessage: { type: 'boolean' },
+		mutedNotificationTypes: {
+			type: 'array',
+			nullable: true,
+			uniqueItems: true,
+			items: {
+				type: 'string',
+				enum: [...notificationTypes],
+			},
+		},
 	},
 	required: ['endpoint'],
 } as const;
@@ -72,13 +90,20 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				throw new ApiError(meta.errors.noSuchRegistration);
 			}
 
+			const update = {} as Partial<MiSwSubscription>;
+
 			if (ps.sendReadMessage !== undefined) {
-				swSubscription.sendReadMessage = ps.sendReadMessage;
+				update.sendReadMessage = ps.sendReadMessage;
 			}
 
-			await this.swSubscriptionsRepository.update(swSubscription.id, {
-				sendReadMessage: swSubscription.sendReadMessage,
-			});
+			if (ps.mutedNotificationTypes !== undefined) {
+				update.mutedNotificationTypes = ps.mutedNotificationTypes;
+			}
+
+			if (Object.keys(update).length !== 0) {
+				await this.swSubscriptionsRepository.update(swSubscription.id, update);
+				Object.assign(swSubscription, update);
+			}
 
 			this.pushNotificationService.refreshCache(me.id);
 
@@ -86,6 +111,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				userId: swSubscription.userId,
 				endpoint: swSubscription.endpoint,
 				sendReadMessage: swSubscription.sendReadMessage,
+				mutedNotificationTypes: swSubscription.mutedNotificationTypes,
 			};
 		});
 	}
