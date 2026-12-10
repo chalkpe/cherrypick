@@ -1692,6 +1692,7 @@ _imageFrameEditor:
   failedToLoadImage: "画像の読み込みに失敗しました"
 
 _compression:
+  uploadOption: "{level} ({quality}; {size})"
   _quality:
     high: "高品質"
     medium: "中品質"

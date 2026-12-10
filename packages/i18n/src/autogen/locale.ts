@@ -6763,6 +6763,10 @@ export interface Locale extends ILocale {
         "failedToLoadImage": string;
     };
     "_compression": {
+        /**
+         * {level} ({quality}; {size})
+         */
+        "uploadOption": ParameterizedString<"level" | "quality" | "size">;
         "_quality": {
             /**
              * 高品質

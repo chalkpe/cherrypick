@@ -1683,6 +1683,7 @@ _imageFrameEditor:
   quitWithoutSaveConfirm: "Discard unsaved changes?"
   failedToLoadImage: "Failed to load image"
 _compression:
+  uploadOption: "{level} ({quality}; {size})"
   _quality:
     high: "High quality"
     medium: "Medium quality"

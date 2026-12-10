@@ -531,17 +531,17 @@ export function useUploader(options: {
 					type: 'divider',
 				}, {
 					type: 'radioOption',
-					text: `${i18n.ts.low} (${i18n.ts._compression._quality.high}; ${i18n.ts._compression._size.large})`,
+					text: i18n.tsx._compression.uploadOption({ level: i18n.ts.low, quality: i18n.ts._compression._quality.high, size: i18n.ts._compression._size.large }),
 					active: computed(() => item.compressionLevel === 1),
 					action: () => changeCompressionLevel(1),
 				}, {
 					type: 'radioOption',
-					text: `${i18n.ts.medium} (${i18n.ts._compression._quality.medium}; ${i18n.ts._compression._size.medium})`,
+					text: i18n.tsx._compression.uploadOption({ level: i18n.ts.medium, quality: i18n.ts._compression._quality.medium, size: i18n.ts._compression._size.medium }),
 					active: computed(() => item.compressionLevel === 2),
 					action: () => changeCompressionLevel(2),
 				}, {
 					type: 'radioOption',
-					text: `${i18n.ts.high} (${i18n.ts._compression._quality.low}; ${i18n.ts._compression._size.small})`,
+					text: i18n.tsx._compression.uploadOption({ level: i18n.ts.high, quality: i18n.ts._compression._quality.low, size: i18n.ts._compression._size.small }),
 					active: computed(() => item.compressionLevel === 3),
 					action: () => changeCompressionLevel(3),
 				}],

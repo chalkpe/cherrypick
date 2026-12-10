@@ -1688,6 +1688,7 @@ _imageFrameEditor:
   quitWithoutSaveConfirm: "저장하지 않고 종료할까요?"
   failedToLoadImage: "이미지를 불러오지 못했어요."
 _compression:
+  uploadOption: "{level} (화질 {quality}, 크기 {size})"
   _quality:
     high: "높음"
     medium: "보통"
