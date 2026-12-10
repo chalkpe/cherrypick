@@ -35,7 +35,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script setup lang="ts">
-import { computed, onActivated, onMounted, onUnmounted, ref, useTemplateRef, watch } from 'vue';
+import { computed, onActivated, onDeactivated, onMounted, onUnmounted, ref, useTemplateRef, watch } from 'vue';
 import type { PageMetadata } from '@/page.js';
 import type { SuperMenuDef } from '@/components/MkSuperMenu.vue';
 import { i18n } from '@/i18n.js';
@@ -222,13 +222,27 @@ const menuDef = computed<SuperMenuDef[]>(() => [{
 	}],
 }]);
 
-onMounted(() => {
-	if ($i) {
-		misskeyApi('i/annual-recap', { statusOnly: true }).then(result => {
-			recapAvailable.value = result.available;
-		}).catch(() => { recapAvailable.value = false; });
-	}
+const active = ref(false);
+watch(() => active.value && router.currentRef.value.route.name === 'settings' && (!narrow.value || currentPage.value?.route.name == null), (visible, _, onCleanup) => {
+	recapAvailable.value = false;
+	if (!visible || !$i) return;
+	let cancelled = false;
+	let timer: number;
+	onCleanup(() => {
+		cancelled = true;
+		window.clearTimeout(timer);
+	});
+	misskeyApi('i/annual-recap', { statusOnly: true }).then(({ available, asOf }) => {
+		if (cancelled || !available) return;
+		recapAvailable.value = true;
+		const now = new Date(asOf);
+		const remaining = Date.UTC(now.getUTCFullYear() + 1, 0, 1) - now.getTime();
+		timer = window.setTimeout(() => { recapAvailable.value = false; }, remaining);
+	}).catch(() => {});
+}, { flush: 'sync' });
 
+onMounted(() => {
+	active.value = true;
 	if (el.value == null) return; // TSを黙らすため
 
 	ro.observe(el.value);
@@ -240,7 +254,10 @@ onMounted(() => {
 	}
 });
 
+onDeactivated(() => { active.value = false; });
+
 onActivated(() => {
+	active.value = true;
 	if (el.value == null) return; // TSを黙らすため
 
 	narrow.value = el.value.offsetWidth < NARROW_THRESHOLD;

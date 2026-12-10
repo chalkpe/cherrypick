@@ -7,10 +7,15 @@ import { createHash } from 'node:crypto';
 import { expect, test } from './fixtures.js';
 import { api, registerUser } from './shared.js';
 
+test.use({ serviceWorkers: 'block' });
+
 test('shares the preview PNG with its caption and preserves the existing draft', async ({ page, baseURL }) => {
 	const user = await registerUser(baseURL!, 'recap' + Date.now(), 'recap-test');
 	await api(baseURL!, 'i/registry/set', { i: user.token, scope: ['client', 'base'], key: 'accountSetupWizard', value: -1 });
 	const account = { ...await api(baseURL!, 'i', { i: user.token }), token: user.token };
+	const createNote = async (text: string) => (await api(baseURL!, 'notes/create', { i: user.token, text })).createdNote;
+	const renoted = { ...await createNote('garden '.repeat(90)), renoteCount: 17 };
+	const reacted = { ...await createNote('flowers'), reactions: { '👍': 23 }, reactionCount: 23 };
 	const draft = JSON.stringify({ ['note:' + user.id]: { updatedAt: Date.now(), data: { text: 'Saved draft', files: [] } } });
 	await page.addInitScript(({ account, draft }) => {
 		localStorage.setItem('account', JSON.stringify(account));
@@ -23,7 +28,7 @@ test('shares the preview PNG with its caption and preserves the existing draft',
 		asOf: '2024-12-10T00:00:00Z', available: true,
 		stats: route.request().postDataJSON().statusOnly ? null : {
 			notesCount: 2, activeDays: 2, longestStreak: 2, months: [2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
-			mostRenoted: null, mostReacted: null, tag: { name: 'garden', count: 2 }, reactions: [{ name: '👍', count: 1 }, { name: ':' + 'garden'.repeat(28) + '@invalid.test:', count: 1 }],
+			mostRenoted: renoted, mostReacted: reacted, tag: { name: 'garden', count: 2 }, reactions: [{ name: '👍', count: 1 }, { name: ':' + 'garden'.repeat(28) + '@invalid.test:', count: 1 }],
 		},
 	} }));
 	await page.goto('/settings');
@@ -34,6 +39,51 @@ test('shares the preview PNG with its caption and preserves the existing draft',
 	const preview = page.locator('img[src^="blob:"]');
 	await expect(preview).toBeVisible({ timeout: 30000 });
 	expect(await preview.evaluate(el => (el as HTMLImageElement).naturalWidth)).toBe(1080);
+	await page.setViewportSize({ width: 1280, height: 900 });
+	// Reproduce WebKit painting a complete, shorter card at the top of the canvas.
+	await page.addInitScript(() => {
+		CanvasRenderingContext2D.prototype.drawImage = new Proxy(CanvasRenderingContext2D.prototype.drawImage, {
+			apply(draw, ctx, args) {
+				const [image] = args;
+				if (ctx.canvas.width === 1080 && args.length === 5 && image instanceof HTMLImageElement && image.src.startsWith('data:image/svg+xml')) {
+					args[4] -= 199;
+				}
+				return Reflect.apply(draw, ctx, args);
+			},
+		});
+	});
+	await page.goto('/settings/annual-recap');
+	await expect(preview).toBeVisible({ timeout: 30000 });
+	const bottomPixels = await preview.evaluate(el => {
+		const image = el as HTMLImageElement;
+		const canvas = document.createElement('canvas');
+		canvas.width = 1;
+		canvas.height = 8;
+		const ctx = canvas.getContext('2d')!;
+		ctx.drawImage(image, 10, image.naturalHeight - 8, 1, 8, 0, 0, 1, 8);
+		return [...ctx.getImageData(0, 0, 1, 8).data];
+	});
+	expect(bottomPixels.slice(0, 4)).toEqual([73, 20, 39, 255]);
+	expect(bottomPixels[31]).toBeGreaterThan(0);
+	const firstUrl = await preview.getAttribute('src');
+	let release!: () => void;
+	const hold = new Promise<void>(resolve => { release = resolve; });
+	await page.route('**/api/drive/files/create', async route => {
+		const response = await route.fetch();
+		await hold;
+		await route.fulfill({ response });
+	}, { times: 1 });
+	const pending = page.waitForRequest(r => r.url().endsWith('/api/drive/files/create'));
+	await preview.click();
+	await pending;
+	await page.getByRole('link', { name: 'Most renoted note' }).click();
+	await expect(page).toHaveURL(new RegExp('/notes/' + renoted.id));
+	release();
+	await expect(page.getByTestId('post-form-text')).toHaveCount(0);
+	await page.goBack();
+	await expect(preview).toBeVisible({ timeout: 30000 });
+	await expect(preview).not.toHaveAttribute('src', firstUrl!);
+	await expect(page.getByTestId('post-form-text')).toHaveCount(0);
 	const bytes = await preview.evaluate(async el => Array.from(new Uint8Array(await (await fetch((el as HTMLImageElement).src)).arrayBuffer())));
 	await page.route('**/api/drive/files/create', route => route.abort(), { times: 1 });
 	await preview.click();
@@ -44,7 +94,8 @@ test('shares the preview PNG with its caption and preserves the existing draft',
 	expect(response.status()).toBe(200);
 	const file = await response.json();
 	expect(file.md5).toBe(createHash('md5').update(Buffer.from(bytes)).digest('hex'));
-	expect(file.comment).toContain('#garden');
+	expect(file.comment).toMatch(/Most renoted note[^\n]*?17.*Most reacted note[^\n]*?23/);
+	expect(file.comment.length).toBeLessThanOrEqual(512);
 	await expect(page.locator(`[data-id="${file.id}"]`)).toBeVisible();
 	await expect(page.getByTestId('post-form-text')).toHaveValue('');
 	expect(await page.evaluate(() => localStorage.getItem('drafts'))).toBe(draft);
@@ -52,6 +103,7 @@ test('shares the preview PNG with its caption and preserves the existing draft',
 	await page.route('**/api/i/annual-recap', route => route.fulfill({ json: {
 		available: false, asOf: '2025-01-01T00:00:00Z', stats: null,
 	} }));
+	await page.setViewportSize({ width: 320, height: 800 });
 	const status = page.waitForResponse(r => r.url().endsWith('/api/i/annual-recap') && r.request().postDataJSON().statusOnly);
 	await page.goto('/settings');
 	await status;
@@ -60,4 +112,11 @@ test('shares the preview PNG with its caption and preserves the existing draft',
 	await expect(page.getByText('Available December 10–31 (UTC).')).toBeVisible();
 	await expect(preview).toHaveCount(0);
 	await expect(page.getByRole('button', { name: 'Share with note' })).toHaveCount(0);
+
+	await page.route('**/api/i/annual-recap', route => route.fulfill({ json: {
+		available: true, asOf: '2024-12-31T23:59:58Z', stats: null,
+	} }));
+	await page.goto('/settings');
+	await expect(link).toBeVisible();
+	await expect(link).toHaveCount(0);
 });

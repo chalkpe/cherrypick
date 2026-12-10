@@ -5,9 +5,10 @@
 
 import { Inject, Injectable } from '@nestjs/common';
 import { DI } from '@/di-symbols.js';
-import type { MiMeta, NotesRepository } from '@/models/_.js';
+import type { MiMeta, MiNote, NotesRepository } from '@/models/_.js';
 import { MiNoteReaction } from '@/models/NoteReaction.js';
 import { IdService } from '@/core/IdService.js';
+import { ReactionsBufferingService } from '@/core/ReactionsBufferingService.js';
 import { QueryService } from '@/core/QueryService.js';
 import { NoteEntityService } from '@/core/entities/NoteEntityService.js';
 import { Endpoint } from '@/server/api/endpoint-base.js';
@@ -54,6 +55,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> {
 		private notesRepository: NotesRepository,
 		private idService: IdService,
 		private queryService: QueryService,
+		private reactionsBufferingService: ReactionsBufferingService,
 		private noteEntityService: NoteEntityService,
 	) {
 		super(meta, paramDef, async (ps, me) => {
@@ -68,6 +70,8 @@ export default class extends Endpoint<typeof meta, typeof paramDef> {
 				.leftJoin('note.channel', 'channel')
 				.where("note.visibility IN ('home', 'public')")
 				.andWhere('note.localOnly = FALSE')
+				.andWhere(`(jsonb_typeof(note."deliveryTargets"->'hosts') IS DISTINCT FROM 'array'
+					OR (note."deliveryTargets"->>'mode' = 'exclude' AND note."deliveryTargets"->'hosts' = '[]'::jsonb))`)
 				.andWhere('user.isSuspended = FALSE')
 				.andWhere('(note.channelId IS NULL OR (channel.isSensitive = FALSE AND channel.allowRenoteToExternal = TRUE))');
 			this.queryService.generateNoteContentVisibilityQuery(publicNotes, null, true);
@@ -82,7 +86,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> {
 			const noteRange = duringYear('note');
 			const own = publicNotes.clone().andWhere('note.userId = :id', { id: me.id })
 				.andWhere(noteRange.sql, noteRange.params)
-				.andWhere('(note.renoteId IS NULL OR note.text IS NOT NULL OR note.cw IS NOT NULL OR note.replyId IS NOT NULL OR note.hasPoll OR cardinality(note.fileIds) > 0)');
+				.andWhere('(note.renoteId IS NULL OR note.text IS NOT NULL OR note.cw IS NOT NULL OR note.replyId IS NOT NULL OR note.hasPoll OR note.hasEvent OR cardinality(note.fileIds) > 0)');
 
 			const day = `(${this.idService.timestampSql('note.id')} / 86400000)`;
 			const daily = await own.clone().select(day, 'day').addSelect('count(*)::int', 'count')
@@ -102,29 +106,58 @@ export default class extends Endpoint<typeof meta, typeof paramDef> {
 				.groupBy('unnest(note.tags)').orderBy('count', 'DESC').addOrderBy('name', 'ASC').limit(1)
 				.getRawOne<{ name: string; count: number }>();
 			const reactionRange = duringYear('reaction');
-			const reactions = await publicNotes.clone().innerJoin(MiNoteReaction, 'reaction', 'reaction.noteId = note.id')
+			const reactionQuery = publicNotes.clone().innerJoin(MiNoteReaction, 'reaction', 'reaction.noteId = note.id')
 				.andWhere('reaction.userId = :id', { id: me.id }).andWhere(reactionRange.sql, reactionRange.params)
-				.select('reaction.reaction', 'name').addSelect('count(*)::int', 'count')
+				.leftJoin('note.reply', 'reply').leftJoin('reply.user', 'replyUser')
+				.leftJoin('note.renote', 'renote').leftJoin('renote.user', 'renoteUser');
+			this.queryService.generateBlockedHostQueryForNote(reactionQuery);
+			this.queryService.generateSuspendedUserQueryForNote(reactionQuery);
+			const reactions = await reactionQuery.select('reaction.reaction', 'name').addSelect('count(*)::int', 'count')
 				.groupBy('reaction.reaction').orderBy('count', 'DESC').addOrderBy('reaction.reaction', 'ASC')
 				.limit(5).getRawMany<{ name: string; count: number }>();
 
-			const representative = async (score: string) => {
-				const candidate = await own.clone().andWhere(`${score} > 0`)
-					.orderBy(score, 'DESC').addOrderBy('note.id', 'DESC').limit(1).getOne();
+			const pack = async (candidate: MiNote | null) => {
 				if (!candidate) return null;
+				// Every remaining target setting is unrestricted, including legacy empty objects.
+				candidate.deliveryTargets = null;
 				const packed = await this.noteEntityService.pack(candidate, me, { detail: false });
 				if (packed.isHidden) return null;
-				packed.reactions = Object.fromEntries(Object.entries(packed.reactions).filter(([, count]) => count > 0));
+				if (candidate.hasPoll) packed.poll = await this.noteEntityService.populatePoll(candidate, null);
+				if (candidate.hasEvent) packed.event = await this.noteEntityService.populateEvent(candidate);
 				delete packed.myReaction;
 				delete packed.deliveryTargets;
 				return packed;
 			};
-			const mostRenoted = await representative('note.renoteCount');
-			// While counter updates are buffered, reaction rows already reflect creations and cancellations.
-			const reactionScore = this.serverSettings.enableReactionsBuffering
-				? '(SELECT count(*) FROM note_reaction received WHERE received."noteId" = note.id)'
-				: '(SELECT SUM(value::int) FROM jsonb_each_text(note.reactions))';
-			const mostReacted = await representative(reactionScore);
+			const highest = (score: string) => own.clone().andWhere(`${score} > 0`)
+				.orderBy(score, 'DESC').addOrderBy('note.id', 'DESC').limit(1).getOne();
+			const mostRenoted = await pack(await highest('note.renoteCount'));
+			const mostReactedCandidate = async () => {
+				if (!this.serverSettings.enableReactionsBuffering) {
+					return highest('(SELECT SUM(value::int) FROM jsonb_each_text(note.reactions) WHERE value::int > 0)');
+				}
+				let bestId: string | undefined;
+				let bestCount = 0;
+				let before: string | undefined;
+				for (;;) {
+					const query = own.clone().select(['note.id', 'note.reactions']).orderBy('note.id', 'DESC').limit(256);
+					if (before) query.andWhere('note.id < :before', { before });
+					const candidates = await query.getMany();
+					if (!candidates.length) break;
+					const buffer = await this.reactionsBufferingService.getMany(candidates.map(n => n.id));
+					for (const candidate of candidates) {
+						const counts = this.reactionsBufferingService.mergeReactions(candidate.reactions, buffer.get(candidate.id)!.deltas);
+						const count = Object.values(counts).reduce((sum, n) => sum + Math.max(0, n), 0);
+						if (count > bestCount) {
+							bestId = candidate.id;
+							bestCount = count;
+						}
+					}
+					if (candidates.length < 256) break;
+					before = candidates[candidates.length - 1].id;
+				}
+				return bestId ? own.clone().andWhere('note.id = :bestId', { bestId }).getOne() : null;
+			};
+			const mostReacted = await pack(await mostReactedCandidate());
 			return { available, asOf, stats: {
 				notesCount: months.reduce((a, b) => a + b, 0), months, activeDays: daily.length, longestStreak,
 				tag: tag ?? null, reactions, mostRenoted, mostReacted,

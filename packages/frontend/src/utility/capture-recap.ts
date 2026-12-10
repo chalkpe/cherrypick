@@ -46,19 +46,36 @@ export async function captureRecap(card: HTMLElement): Promise<Blob> {
 		return loaded.some(face => family(face.family) === family(style.fontFamily) &&
 			face.weight === (style.fontWeight || 'normal') && face.style === (style.fontStyle || 'normal'));
 	}).map(rule => rule.cssText).join('\n');
+	// Use the same layout for the SVG viewport, its cloned card and the output bitmap.
+	const { width, height } = card.getBoundingClientRect();
+	if (!width || !height) throw new Error('The recap card has no visible area');
 	const svg = new Image();
-	svg.src = await toSvg(card, { fontEmbedCSS, imagePlaceholder: placeholder });
+	svg.src = await toSvg(card, { width, height, fontEmbedCSS, imagePlaceholder: placeholder });
 	await svg.decode();
 	const canvas = window.document.createElement('canvas');
 	canvas.width = 1080;
-	canvas.height = Math.ceil(card.getBoundingClientRect().height * 2);
+	canvas.height = Math.ceil(height * canvas.width / width);
 	const ctx = canvas.getContext('2d')!;
 	// WebKit decodes resources inside SVG foreignObject during its first paint.
 	// Keep the same SVG alive for the next paint before reading pixels back.
 	const paint = () => ctx.drawImage(svg, 0, 0, canvas.width, canvas.height);
 	paint();
 	await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+	ctx.clearRect(0, 0, canvas.width, canvas.height);
 	paint();
+	// Some WebKit paints leave fully transparent rows below the finished card.
+	// Keep the card's own padding and every row containing even a partially painted pixel.
+	if (ctx.getImageData(0, canvas.height - 1, 1, 1).data[3] === 0) {
+		const pixels = ctx.getImageData(0, 0, canvas.width, canvas.height);
+		let last = pixels.data.length - 1;
+		while (last >= 0 && pixels.data[last] === 0) last -= 4;
+		if (last < 0) throw new Error('The recap card was not painted');
+		const paintedHeight = Math.floor(last / (4 * canvas.width)) + 1;
+		if (paintedHeight < canvas.height) {
+			canvas.height = paintedHeight;
+			ctx.putImageData(pixels, 0, 0);
+		}
+	}
 	return await new Promise<Blob>((resolve, reject) => canvas.toBlob(blob => {
 		if (blob) resolve(blob);
 		else reject(new Error('PNG encoding failed'));

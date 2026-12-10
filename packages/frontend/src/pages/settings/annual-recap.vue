@@ -54,7 +54,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { computed, nextTick, onBeforeUnmount, onMounted, provide, ref, shallowRef, useTemplateRef } from 'vue';
+import { computed, nextTick, onActivated, onBeforeUnmount, onDeactivated, onMounted, provide, ref, shallowRef, useTemplateRef, watch } from 'vue';
 import type { entities } from 'cherrypick-js';
 import { host, lang } from '@@/js/config.js';
 import { DI } from '@/di.js';
@@ -64,6 +64,7 @@ import MkReactionIcon from '@/components/MkReactionIcon.vue';
 import { $i } from '@/i.js';
 import { i18n } from '@/i18n.js';
 import * as os from '@/os.js';
+import { useRouter } from '@/router.js';
 import { definePage } from '@/page.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
 import { uploadFile } from '@/utility/drive.js';
@@ -95,7 +96,7 @@ const featured = computed(() => {
 function describeNote({ note, title }: typeof featured.value[number]) {
 	const counts = Object.entries(note.reactions).filter(([, count]) => count > 0)
 		.map(([name, count]) => name + ' ×' + count).join(' ');
-	const content = note.cw ?? [note.text, ...(note.files ?? []).map(file => file.isSensitive ? i18n.ts.sensitive : file.comment ?? file.name)].filter(Boolean).join(' ');
+	const content = note.cw ?? [note.text, note.event?.title, note.event?.start, note.event?.end, note.poll?.choices.map(c => c.text).join(', '), ...(note.files ?? []).map(file => file.isSensitive ? i18n.ts.sensitive : file.comment ?? file.name)].filter(Boolean).join(' ');
 	return [title, new Date(note.createdAt).toLocaleDateString(lang), i18n.ts.renotes + ' ' + note.renoteCount, counts, content].filter(Boolean).join(' · ');
 }
 
@@ -109,7 +110,12 @@ const description = computed(() => [
 ].filter(Boolean).join('\n'));
 // Multipart uploads normalize line breaks to CRLF. Keep the Drive caption within its 512-character limit.
 const caption = computed(() => {
-	const text = description.value.replace(/\s+/g, ' ').trim();
+	const highlights = featured.value.map(({ note, title, reacted }) => [
+		title,
+		stats.value?.mostRenoted?.id === note.id && i18n.ts.renotes + ' ' + note.renoteCount,
+		reacted && i18n.ts.reactions + ' ' + note.reactionCount,
+	].filter(Boolean).join(' · '));
+	const text = [...highlights, description.value].join('\n').replace(/\s+/g, ' ').trim();
 	return text.length <= 512 ? text : text.slice(0, 511).replace(/[\uD800-\uDBFF]$/u, '') + '…';
 });
 const card = useTemplateRef('card');
@@ -118,44 +124,74 @@ const busy = ref(true);
 const failed = ref(false);
 const sharing = ref(false);
 let blob: Blob | null = null;
-let disposed = false;
+let generation = 0;
+let upload: ReturnType<typeof uploadFile> | undefined;
+const active = ref(false);
+const router = useRouter();
+
+function clear() {
+	generation++;
+	upload?.abort();
+	upload = undefined;
+	if (image.value) URL.revokeObjectURL(image.value);
+	image.value = '';
+	result.value = undefined;
+	blob = null;
+	sharing.value = false;
+}
 
 async function load() {
+	clear();
+	const current = generation;
 	busy.value = true;
 	failed.value = false;
 	try {
-		result.value = await misskeyApi('i/annual-recap', {});
+		const fresh = await misskeyApi('i/annual-recap', {});
+		if (current !== generation) return;
+		result.value = fresh;
 		await nextTick();
-		if (!card.value || disposed) return;
-		blob = await captureRecap(card.value);
-		if (!disposed) image.value = URL.createObjectURL(blob);
+		if (!card.value || current !== generation) return;
+		const captured = await captureRecap(card.value);
+		if (current !== generation) return;
+		blob = captured;
+		image.value = URL.createObjectURL(blob);
 	} catch (err) {
+		if (current !== generation) return;
 		failed.value = true;
-		if (!disposed) os.alert({ type: 'error', title: i18n.ts.somethingHappened, text: err instanceof Error ? err.message : undefined });
+		os.alert({ type: 'error', title: i18n.ts.somethingHappened, text: err instanceof Error ? err.message : undefined });
 	} finally {
-		busy.value = false;
+		if (current === generation) busy.value = false;
 	}
 }
 
 async function share() {
 	if (!blob || sharing.value) return;
+	const current = generation;
 	sharing.value = true;
 	try {
-		const file = await uploadFile(blob, {
+		upload = uploadFile(blob, {
 			name: `CherryPick-${year.value}.png`, folderId: prefer.s.uploadFolder,
 			caption: caption.value,
-		}).filePromise.catch(() => null);
-		if (file && !disposed) await os.post({ initialFiles: [file], instant: true });
+		});
+		const file = await upload.filePromise.catch(() => null);
+		if (file && current === generation) await os.post({ initialFiles: [file], instant: true });
 	} finally {
-		sharing.value = false;
+		if (current === generation) {
+			upload = undefined;
+			sharing.value = false;
+		}
 	}
 }
 
-onMounted(load);
-onBeforeUnmount(() => {
-	disposed = true;
-	if (image.value) URL.revokeObjectURL(image.value);
-});
+// A nested settings view can retain its last child when navigating to a childless route.
+watch(() => active.value && router.currentRef.value.child?.route.name === 'annual-recap', visible => {
+	if (visible) void load();
+	else clear();
+}, { flush: 'sync' });
+onMounted(() => { active.value = true; });
+onActivated(() => { active.value = true; });
+onDeactivated(() => { active.value = false; });
+onBeforeUnmount(clear);
 definePage(() => ({ title: labels.title, icon: 'ti ti-gift' }));
 </script>
 

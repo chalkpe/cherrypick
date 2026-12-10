@@ -3,13 +3,15 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
+import { note as sdkNote } from 'cherrypick-js';
 import { Test } from '@nestjs/testing';
 import type { TestingModule } from '@nestjs/testing';
 import { afterAll, beforeAll, describe, expect, test, vi } from 'vitest';
 import { GlobalModule } from '@/GlobalModule.js';
 import { CoreModule } from '@/core/CoreModule.js';
+import { ReactionsBufferingService } from '@/core/ReactionsBufferingService.js';
 import { DI } from '@/di-symbols.js';
-import { MiNote, MiUser, MiChannel, MiNoteReaction } from '@/models/_.js';
+import { MiNote, MiUser, MiChannel, MiNoteReaction, MiEvent, MiPoll, MiPollVote, type MiMeta } from '@/models/_.js';
 import type { MiLocalUser } from '@/models/User.js';
 import { genAidx } from '@/misc/id/aidx.js';
 import AnnualRecap from '@/server/api/endpoints/i/annual-recap.js';
@@ -50,6 +52,55 @@ describe('i/annual-recap', () => {
 				expect(await endpoint.exec({ statusOnly: true }, owner, null, null)).toMatchObject({ available, stats: null });
 			}
 		} finally {
+			vi.useRealTimers();
+		}
+	});
+
+	test('uses shareable delivery targets and packed counts for poll-only quotes', async () => {
+		const notes = db.getRepository(MiNote);
+		const save = (data: Partial<MiNote>) => notes.save({
+			id: id('2022-02-01'), userId: owner.id, visibility: 'public', text: 'note', ...data,
+		});
+		const original = await save({ deliveryTargets: null });
+		const event = await save({ deliveryTargets: { mode: 'exclude', hosts: [] }, hasEvent: true, reactions: { '👍': 2 }, renoteCount: 1 });
+		await db.getRepository(MiEvent).save({ noteId: event.id, userId: owner.id, noteVisibility: 'public',
+			title: 'Picnic', start: new Date('2022-03-01') });
+		const quote = await save({ text: null, renoteId: original.id, hasPoll: true, reactions: { '👍': 2, '😆': -5 } });
+		await db.getRepository(MiPoll).save({ noteId: quote.id, userId: owner.id, noteVisibility: 'public',
+			multiple: false, choices: ['A', 'B'], votes: [1, 0] });
+		for (const mode of ['include', 'exclude'] as const) {
+			await save({ deliveryTargets: { mode, hosts: ['example.org'] }, renoteCount: 10 });
+		}
+		await save({ deliveryTargets: { mode: 'include', hosts: [] }, renoteCount: 10 });
+		await db.getRepository(MiPollVote).save({ id: id('2022-03-02'), userId: owner.id, noteId: quote.id, choice: 0 });
+		const settings = app.get<MiMeta>(DI.meta);
+		const buffering = settings.enableReactionsBuffering;
+		const blockedHosts = settings.blockedHosts;
+		const suspended = await signup({ username: 'recapsuspended' });
+		await db.getRepository(MiUser).update(suspended.id, { isSuspended: true });
+		const parent = await save({ userId: suspended.id });
+		const related = await save({ replyId: parent.id, replyUserId: suspended.id });
+		const blocked = await save({ renoteId: original.id, renoteUserId: owner.id, renoteUserHost: 'blocked.example' });
+		for (const target of [related, blocked]) {
+			await db.getRepository(MiNoteReaction).save({ id: id('2022-03-01'), userId: owner.id, noteId: target.id, reaction: '😆' });
+		}
+		try {
+			vi.setSystemTime(new Date('2022-12-10'));
+			settings.enableReactionsBuffering = true;
+			settings.blockedHosts = ['blocked.example'];
+			await app.get(ReactionsBufferingService).create(quote.id, owner.id, '👍', []);
+			const { stats } = await endpoint.exec({}, owner, null, null);
+			expect(stats.notesCount).toBe(5);
+			expect(stats.reactions).toEqual([]);
+			expect(stats.mostRenoted).toMatchObject({ id: event.id, event: { title: 'Picnic' } });
+			expect(stats.mostReacted).toMatchObject({ id: quote.id, reactionCount: 3, poll: { choices: [
+				{ text: 'A', votes: 1, isVoted: false }, { text: 'B', votes: 0, isVoted: false },
+			] } });
+			expect(stats.mostReacted.renote).toBeUndefined();
+			expect(sdkNote.isPureRenote(stats.mostReacted)).toBe(false);
+		} finally {
+			settings.blockedHosts = blockedHosts;
+			settings.enableReactionsBuffering = buffering;
 			vi.useRealTimers();
 		}
 	});
