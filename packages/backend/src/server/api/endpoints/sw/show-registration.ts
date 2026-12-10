@@ -7,6 +7,7 @@ import { Inject, Injectable } from '@nestjs/common';
 import type { SwSubscriptionsRepository } from '@/models/_.js';
 import { Endpoint } from '@/server/api/endpoint-base.js';
 import { DI } from '@/di-symbols.js';
+import { notificationTypes } from '@/types.js';
 
 export const meta = {
 	tags: ['account'],
@@ -31,6 +32,14 @@ export const meta = {
 			sendReadMessage: {
 				type: 'boolean',
 				optional: false, nullable: false,
+			},
+			mutedNotificationTypes: {
+				type: 'array',
+				optional: false, nullable: true,
+				items: {
+					type: 'string',
+					enum: [...notificationTypes],
+				},
 			},
 		},
 	},
@@ -62,6 +71,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 					userId: exist.userId,
 					endpoint: exist.endpoint,
 					sendReadMessage: exist.sendReadMessage,
+					mutedNotificationTypes: exist.mutedNotificationTypes,
 				};
 			}
 
