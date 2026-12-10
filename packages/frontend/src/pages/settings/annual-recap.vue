@@ -41,7 +41,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				</div>
 			</section>
 			<div :class="$style.bottom">
-				<section v-if="stats.tag" :class="$style.tag"><h2>{{ labels.tag }}</h2><b>#{{ stats.tag.name }}</b><p>{{ i18n.ts.notesCount }} · {{ stats.tag.count }}</p></section>
+				<section v-if="stats.tag" :class="$style.tag"><h2>{{ labels.tag }}</h2><b ref="tag">#{{ stats.tag.name }}</b><p>{{ i18n.ts.notesCount }} · {{ stats.tag.count }}</p></section>
 				<section v-if="stats.reactions.length"><h2>{{ labels.reactions }}</h2>
 					<div v-for="(reaction, index) in stats.reactions" :key="reaction.name" :class="$style.rank">
 						<span>{{ index + 1 }}</span><MkReactionIcon :reaction="reaction.name"/><b>{{ reaction.count }}</b>
@@ -119,6 +119,7 @@ const caption = computed(() => {
 	return text.length <= 512 ? text : text.slice(0, 511).replace(/[\uD800-\uDBFF]$/u, '') + '…';
 });
 const card = useTemplateRef('card');
+const tag = useTemplateRef('tag');
 const image = ref('');
 const busy = ref(true);
 const failed = ref(false);
@@ -140,6 +141,25 @@ function clear() {
 	sharing.value = false;
 }
 
+// Chromium serializes the clamped box as flow-root in the SVG clone.
+// Fit a literal ellipsis in the original two-line box before capture.
+function fitRecapTag(tag: HTMLElement) {
+	const height = tag.getBoundingClientRect().height;
+	tag.style.display = 'block';
+	if (tag.getBoundingClientRect().height <= height) return;
+
+	const segments = Array.from(new Intl.Segmenter(lang, { granularity: 'grapheme' }).segment(tag.textContent ?? ''), part => part.segment);
+	let low = 0;
+	let high = segments.length;
+	while (low < high) {
+		const mid = Math.ceil((low + high) / 2);
+		tag.textContent = segments.slice(0, mid).join('') + '…';
+		if (tag.getBoundingClientRect().height <= height) low = mid;
+		else high = mid - 1;
+	}
+	tag.textContent = segments.slice(0, low).join('') + '…';
+}
+
 async function load() {
 	clear();
 	const current = generation;
@@ -150,7 +170,9 @@ async function load() {
 		if (current !== generation) return;
 		result.value = fresh;
 		await nextTick();
+		await window.document.fonts.ready;
 		if (!card.value || current !== generation) return;
+		if (tag.value) fitRecapTag(tag.value);
 		const captured = await captureRecap(card.value);
 		if (current !== generation) return;
 		blob = captured;
