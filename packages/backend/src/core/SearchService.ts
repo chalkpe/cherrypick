@@ -336,7 +336,7 @@ export class SearchService {
 	// 드문 검색어는 JIT 컴파일이 실제 조회보다 오래 걸려 제한 시간을 넘기므로, 이 쿼리에서만 JIT를 끈다.
 	// SET LOCAL은 트랜잭션이 끝나면 풀려서 다른 요청의 연결로 설정이 새지 않는다. 읽기용 연결을 그대로 쓴다.
 	private async getManyWithoutJit(query: SelectQueryBuilder<MiNote>): Promise<MiNote[]> {
-		const runner = this.db.createQueryRunner('slave');
+		const runner = this.db.createQueryRunner(this.db.defaultReplicationModeForReads());
 		try {
 			await runner.startTransaction();
 			await runner.query('SET LOCAL jit = off');

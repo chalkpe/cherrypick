@@ -27,6 +27,7 @@ describe('SearchService 노트 검색의 JIT 설정', () => {
 	let user: MiUser;
 	const executed: Executed[] = [];
 	let originalLogger: Logger;
+	let defaultJit: string;
 
 	beforeAll(async () => {
 		app = await Test.createTestingModule({ imports: [GlobalModule, CoreModule] }).compile();
@@ -37,6 +38,8 @@ describe('SearchService 노트 검색의 JIT 설정', () => {
 		usersRepository = app.get(DI.usersRepository);
 		userProfilesRepository = app.get(DI.userProfilesRepository);
 		idService = app.get(IdService);
+
+		[{ jit: defaultJit }] = await db.query('SHOW jit');
 
 		const id = idService.gen();
 		await usersRepository.insert({ id, username: `jit_${id}`, usernameLower: `jit_${id}`.toLowerCase() });
@@ -72,6 +75,7 @@ describe('SearchService 노트 검색의 JIT 설정', () => {
 		await app.close();
 	});
 
+	const poolMax = () => (db.driver as unknown as { master: { options: { max: number } } }).master.options.max;
 	const search = (me: MiUser | null) => service.searchNote('jit-probe-keyword', me, {}, { limit: 10 });
 
 	for (const [name, me] of [['로그인 sqlLike 검색', () => user], ['방문자 검색', () => null]] as const) {
@@ -93,20 +97,23 @@ describe('SearchService 노트 검색의 JIT 설정', () => {
 				expect(before.slice(setIndex + 1).some(s => /COMMIT|ROLLBACK/.test(s))).toBe(false);
 				expect(select.inTransaction).toBe(true);
 			}
-			// 지금까지와 같은 읽기용 연결을 쓴다. (복제 구성이 없으면 master로 대체된다)
-			expect(selects.every(s => s.mode === 'slave')).toBe(true);
+			// 기존 getMany()와 같은 읽기 모드의 연결을 쓴다.
+			expect(selects.every(s => s.mode === db.defaultReplicationModeForReads())).toBe(true);
 			expect(executed.at(-1)?.sql.trim()).toBe('COMMIT');
 		});
 	}
 
-	test('검색 뒤 같은 풀의 다른 쿼리는 세션 기본 JIT 설정을 유지한다', async () => {
-		const [{ jit: before }] = await db.query('SHOW jit');
+	test('검색 뒤 같은 풀의 다른 쿼리는 세션 기본 JIT 설정을 유지한다', async ({ skip }) => {
+		// 기본값이 off인 서버에서는 설정이 새도 구별할 수 없으므로 의미가 없다.
+		if (defaultJit !== 'on') {
+			console.info(`세션 기본 jit=${defaultJit}라 누수 시험을 건너뜀`);
+			skip();
+		}
 		await search(user);
 		await search(null);
-		// 풀의 모든 연결에서 확인하도록 동시에 여러 번 읽는다.
-		const results = await Promise.all(Array.from({ length: 8 }, () => db.query('SHOW jit')));
-		expect(results.every(([r]) => r.jit === before)).toBe(true);
-		expect(before).toBe('on');
+		// 풀의 모든 연결에서 확인하도록 풀 최대치만큼 동시에 읽는다.
+		const results = await Promise.all(Array.from({ length: poolMax() }, () => db.query('SELECT pg_sleep(0.05), current_setting(\'jit\') AS jit')));
+		expect(results.every(([r]) => r.jit === defaultJit)).toBe(true);
 	});
 
 	test('검색 쿼리가 실패해도 트랜잭션이 남지 않고 연결이 반환된다', async () => {
@@ -114,11 +121,13 @@ describe('SearchService 노트 검색의 JIT 설정', () => {
 		const broken = notesRepository.createQueryBuilder('note').where('note.noSuchColumn = 1');
 		await expect((service as unknown as { getManyWithoutJit: (q: unknown) => Promise<unknown> }).getManyWithoutJit(broken)).rejects.toThrow();
 
-		const results = await Promise.all(Array.from({ length: 8 }, () => db.query('SELECT 1')));
-		expect(results).toHaveLength(8);
-		const [{ jit }] = await db.query('SHOW jit');
-		expect(jit).toBe('on');
-		const [{ idle }] = await db.query('SELECT count(*)::int AS idle FROM pg_stat_activity WHERE datname = current_database() AND state = \'idle in transaction\'');
-		expect(idle).toBe(0);
+		// 빌려 간 연결이 모두 풀로 돌아왔는지 풀 상태를 직접 본다.
+		const pool = (db.driver as unknown as { master: { totalCount: number; idleCount: number } }).master;
+		expect(pool.totalCount - pool.idleCount).toBe(0);
+		// 풀 최대치만큼 동시에 쿼리해도 막히지 않고, 모든 연결이 세션 기본 JIT 설정이다.
+		const results = await Promise.all(Array.from({ length: poolMax() }, () => db.query('SELECT pg_sleep(0.05), current_setting(\'jit\') AS jit')));
+		expect(results.every(([r]) => r.jit === defaultJit)).toBe(true);
+		const [{ leftover }] = await db.query('SELECT count(*)::int AS leftover FROM pg_stat_activity WHERE datname = current_database() AND state LIKE \'idle in transaction%\'');
+		expect(leftover).toBe(0);
 	});
 });
