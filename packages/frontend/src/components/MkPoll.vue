@@ -4,7 +4,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<div :class="{ [$style.done]: closed || isVoted }">
+<div :class="{ [$style.done]: closed || isVoted, [$style.recap]: recap }">
 	<ul :class="$style.choices">
 		<li v-for="(choice, i) in choices" :key="i" :class="$style.choice" @click="vote(i)">
 			<div :class="$style.bg" :style="{ 'width': `${showResult ? (choice.votes / total * 100) : 0}%` }"></div>
@@ -28,7 +28,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { computed, onMounted, ref, watch } from 'vue';
+import { computed, inject, onMounted, ref, watch } from 'vue';
 import * as Misskey from 'cherrypick-js';
 import { host } from '@@/js/config.js';
 import { sum } from '@@/js/array.js';
@@ -42,6 +42,7 @@ import { useLowresTime } from '@@/js/use-lowres-time.js';
 import { miLocalStorage } from '@/local-storage.js';
 import { translateWithState } from '@/utility/translate-with-state.js';
 import { $i } from '@/i.js';
+import { DI } from '@/di.js';
 import { instance } from '@/instance.js';
 
 const props = defineProps<{
@@ -55,6 +56,7 @@ const props = defineProps<{
 	isTranslation?: boolean;
 }>();
 
+const recap = inject(DI.annualRecapCapture, false);
 const translation = ref<Misskey.entities.NotesPollsTranslateResponse | null>(null);
 const translating = ref(false);
 const translationFailed = ref(false);
@@ -170,6 +172,17 @@ onMounted(() => {
 	padding: 3px 5px;
 	background: var(--MI_THEME-panel);
 	border-radius: 3px;
+}
+
+.recap .choice {
+	padding-block: 7px;
+
+	// Let the SVG lay out the label within the row even if its font metrics change.
+	.fg {
+		display: inline;
+		-webkit-box-decoration-break: clone;
+		box-decoration-break: clone;
+	}
 }
 
 .info {
