@@ -281,7 +281,6 @@ definePage(() => ({ title: labels.title, icon: 'ti ti-gift' }));
 	h1, h2, .tag p { margin: 0; }
 	h2 { font-size: 19px; margin-bottom: 12px; }
 	h2 span { float: right; color: var(--MI_THEME-accent); }
-	.activity { background: var(--MI_THEME-panelHighlight); }
 	.bottom .tag { background: var(--MI_THEME-accentedBg); flex-grow: 55; }
 }
 .cover { display: flex; align-items: center; justify-content: space-between; gap: 8px; }

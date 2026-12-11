@@ -52,6 +52,7 @@ async function flushUpdates() {
 
 beforeEach(async () => {
 	await prefer.cloudReady;
+	prefer.commit('showGapBodyOfTheNote', false);
 	prefer.commit('showReactionsCount', true);
 	prefer.commit('showDoReactionButtonInNoteFooter', true);
 	mocks.api.mockReset().mockResolvedValue([]);
