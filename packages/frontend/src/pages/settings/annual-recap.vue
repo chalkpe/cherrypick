@@ -16,7 +16,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<MkButton primary :disabled="sharing" @click="share">{{ i18n.ts.shareWithNote }}</MkButton>
 			<MkButton type="a" :href="image" :download="fileName">{{ labels.saveImage }}</MkButton>
 		</div>
-		<p>{{ scope }}</p>
+		<p>{{ asOfDate }}</p>
 		<details><summary>{{ i18n.ts.caption }}</summary><p :class="$style.description">{{ description }}</p></details>
 		<MkA v-for="item in featured" :key="item.note.id" :to="`/notes/${item.note.id}`">{{ item.title }}</MkA>
 	</template>
@@ -82,7 +82,7 @@ const result = shallowRef<entities.IAnnualRecapResponse>();
 const stats = computed(() => result.value?.stats);
 const year = computed(() => result.value?.asOf.slice(0, 4));
 const fileName = computed(() => `CherryPick-${year.value}.png`);
-const scope = computed(() => result.value ? new Date(result.value.asOf).toLocaleDateString(lang, { timeZone: 'UTC' }) + ' UTC · ' + labels.scope : '');
+const asOfDate = computed(() => result.value ? new Date(result.value.asOf).toLocaleDateString(lang, { timeZone: 'UTC' }) + ' UTC' : '');
 const hasActivity = computed(() => stats.value && (stats.value.notesCount || stats.value.reactions.length));
 const metrics = computed<[string, number][]>(() => stats.value ? [
 	[i18n.ts.notesCount, stats.value.notesCount], [labels.days, stats.value.activeDays], [labels.streak, stats.value.longestStreak],
@@ -106,7 +106,7 @@ function describeNote({ note, title }: typeof featured.value[number]) {
 }
 
 const description = computed(() => [
-	`${year.value} ${labels.title} · ${account}`, scope.value,
+	`${year.value} ${labels.title} · ${account}`, asOfDate.value,
 	metrics.value.map(([k, v]) => k + ' ' + v).join(' · '),
 	stats.value?.months.map((n, i) => (i + 1) + ': ' + n).join(', '),
 	stats.value?.tag && '#' + stats.value.tag.name + ' ×' + stats.value.tag.count,

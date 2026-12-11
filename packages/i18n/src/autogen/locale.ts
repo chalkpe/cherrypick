@@ -17309,10 +17309,6 @@ export interface Locale extends ILocale {
          */
         "reactions": string;
         /**
-         * チャンネル外に共有できる公開・ホームのノートが対象です。ローカルのみに限定したノートを除きます。
-         */
-        "scope": string;
-        /**
          * 12月10日から31日まで（UTC）利用できます。
          */
         "unavailable": string;

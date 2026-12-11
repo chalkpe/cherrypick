@@ -4474,6 +4474,5 @@ _annualRecap:
   streak: "Longest streak (days)"
   tag: "Most used hashtag"
   reactions: "My top reactions"
-  scope: "Public and home notes shareable outside their channel. Excludes local-only notes."
   unavailable: "Available December 10–31 (UTC)."
   empty: "No activity to show this year."
