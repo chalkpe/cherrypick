@@ -71,6 +71,7 @@ import { useRouter } from '@/router.js';
 import { definePage } from '@/page.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
 import { uploadFile } from '@/utility/drive.js';
+import { themeManager } from '@/theme.js';
 import { prefer } from '@/preferences.js';
 import { captureRecap } from '@/utility/capture-recap.js';
 
@@ -194,13 +195,24 @@ function fitRecapTag(tag: HTMLElement) {
 	if (!singleLine && segments.length > 0) addRow(height / 2 + lineHeight / 2, truncated, true);
 }
 
-async function load() {
+function load() {
+	return renderRecap();
+}
+
+function refreshTheme() {
+	if (result.value && hasActivity.value) void renderRecap(result.value);
+}
+
+async function renderRecap(cached?: entities.IAnnualRecapResponse) {
 	clear();
 	const current = generation;
 	busy.value = true;
 	failed.value = false;
 	try {
-		const fresh = await misskeyApi('i/annual-recap', {});
+		// Remount the capture stage because captureRecap modifies its DOM.
+		await nextTick();
+		if (current !== generation) return;
+		const fresh = cached ?? await misskeyApi('i/annual-recap', {});
 		if (current !== generation) return;
 		result.value = fresh;
 		await nextTick();
@@ -240,14 +252,19 @@ async function share() {
 }
 
 // A nested settings view can retain its last child when navigating to a childless route.
-watch(() => active.value && router.currentRef.value.child?.route.name === 'annual-recap', visible => {
-	if (visible) void load();
-	else clear();
+watch(() => active.value && router.currentRef.value.child?.route.name === 'annual-recap', (visible, _, onCleanup) => {
+	if (!visible) return;
+	themeManager.on('themeChanged', refreshTheme);
+	onCleanup(() => {
+		themeManager.off('themeChanged', refreshTheme);
+		clear();
+	});
+	void load();
 }, { flush: 'sync' });
 onMounted(() => { active.value = true; });
 onActivated(() => { active.value = true; });
 onDeactivated(() => { active.value = false; });
-onBeforeUnmount(clear);
+onBeforeUnmount(() => { active.value = false; });
 definePage(() => ({ title: labels.title, icon: 'ti ti-gift' }));
 </script>
 
@@ -257,18 +274,15 @@ definePage(() => ({ title: labels.title, icon: 'ti ti-gift' }));
 .preview { display: block; width: 100%; max-width: 540px; margin: auto; }
 .stage { position: fixed; left: -200vw; top: 0; pointer-events: none; }
 .card {
-	text-align: start; color-scheme: light; box-sizing: border-box; width: 540px; padding: 28px; background: #491427; color: #fff7f7;
+	text-align: start; box-sizing: border-box; width: 540px; padding: 28px; background: var(--MI_THEME-bg); color: var(--MI_THEME-fg);
 	display: grid; gap: 12px; font-size: 16px; font-variant-numeric: tabular-nums;
-	--MI_THEME-fg: #351a24; --MI_THEME-panel: #fff7f7; --MI_THEME-accent: #be1f45;
-	--MI_THEME-buttonBg: #fae7e8; --MI_THEME-accentedBg: #f5c7ca; --MI_THEME-link: #be1f45;
-	--MI_THEME-bg: #fae7e8; --MI_THEME-fgHighlighted: #351a24;
 	* { animation-play-state: paused !important; transition: none !important; }
-	> section, .bottom > section { background: #fff7f7; color: #351a24; border-radius: 12px; padding: 16px; min-width: 0; }
+	> section, .bottom > section { background: var(--MI_THEME-panel); color: var(--MI_THEME-fg); border-radius: 12px; padding: 16px; min-width: 0; }
 	h1, h2, .tag p { margin: 0; }
 	h2 { font-size: 19px; margin-bottom: 12px; }
-	h2 span { float: right; color: #be1f45; }
-	.activity { background: #fae7e8; }
-	.bottom .tag { background: #f5c7ca; flex-grow: 55; }
+	h2 span { float: right; color: var(--MI_THEME-accent); }
+	.activity { background: var(--MI_THEME-panelHighlight); }
+	.bottom .tag { background: var(--MI_THEME-accentedBg); flex-grow: 55; }
 }
 .cover { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .cover div { min-width: 0; }
@@ -280,8 +294,8 @@ definePage(() => ({ title: labels.title, icon: 'ti ti-gift' }));
 .metrics b { display: block; font-size: 36px; line-height: 1.2; }
 .chart { margin-top: 15px; height: 91px; align-items: end; gap: 4px; text-align: center; }
 .chart > div { flex: 1; min-width: 0; }
-.chart i { display: block; background: #d893a5; }
-.chart .peak { background: #be1f45; }
+.chart i { display: block; background: var(--MI_THEME-fg); opacity: 0.55; }
+.chart .peak { background: var(--MI_THEME-accent); opacity: 1; }
 .bottom > section { flex: 45 1 0; }
 .bottom .tag { flex-grow: 55; }
 .tag b { font-size: 26px; }
