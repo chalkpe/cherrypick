@@ -54,16 +54,21 @@ test('shares the preview PNG with its caption and preserves the existing draft',
 	});
 	await page.goto('/settings/annual-recap');
 	await expect(preview).toBeVisible({ timeout: 30000 });
-	const bottomPixels = await preview.evaluate(el => {
+	const { bottomPixels, themePixel } = await preview.evaluate(el => {
 		const image = el as HTMLImageElement;
 		const canvas = document.createElement('canvas');
 		canvas.width = 1;
 		canvas.height = 8;
 		const ctx = canvas.getContext('2d')!;
 		ctx.drawImage(image, 10, image.naturalHeight - 8, 1, 8, 0, 0, 1, 8);
-		return [...ctx.getImageData(0, 0, 1, 8).data];
+		const bottomPixels = [...ctx.getImageData(0, 0, 1, 8).data];
+		ctx.clearRect(0, 0, 1, 1);
+		ctx.fillStyle = getComputedStyle(document.documentElement).backgroundColor;
+		ctx.fillRect(0, 0, 1, 1);
+		return { bottomPixels, themePixel: [...ctx.getImageData(0, 0, 1, 1).data] };
 	});
-	expect(bottomPixels.slice(0, 4)).toEqual([73, 20, 39, 255]);
+	expect(bottomPixels.slice(0, 4)).toEqual(themePixel);
+	expect(bottomPixels[3]).toBeGreaterThan(0);
 	expect(bottomPixels[31]).toBeGreaterThan(0);
 	const firstUrl = await preview.getAttribute('src');
 	await expect(preview).toHaveAttribute('alt', /Garden warning flowers/);
