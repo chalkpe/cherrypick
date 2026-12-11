@@ -93,8 +93,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 						/>
 						<MkCwButton v-if="!recap" v-model="showContent" :text="appearNote.text" :renote="appearNote.renote" :files="appearNote.files" :poll="appearNote.poll" style="margin: 4px 0;" @click.stop/>
 					</p>
-					<div v-show="recap || appearNote.cw == null || showContent" :class="[{ [$style.contentCollapsed]: collapsed }]">
-						<div :class="$style.text">
+					<div v-show="recap || appearNote.cw == null || showContent" :class="[{ [$style.contentCollapsed]: !recap && collapsed }]">
+						<div :class="[$style.text, { [$style.recapText]: recap }]">
 							<span v-if="appearNote.isHidden" style="opacity: 0.5">({{ i18n.ts._ffVisibility.private }})</span>
 							<MkA v-if="appearNote.replyId && (forceShowReplyTargetNote || prefer.s.showReplyTargetNote)" :class="$style.replyIcon" :to="`/notes/${appearNote.replyId}`" @click.stop><i class="ti ti-arrow-back-up"></i></MkA>
 							<Mfm
@@ -173,7 +173,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 								<span v-if="appearNote.files && appearNote.files.length > 0" :class="$style.label">({{ collapseLabel }})</span>
 							</span>
 						</button>
-						<button v-else-if="canCollapse && !collapsed && (!recap || appearNote.cw == null)" :class="$style.showLess" class="_button" @click.stop="collapsed = true">
+						<button v-else-if="canCollapse && !collapsed" :class="$style.showLess" class="_button" @click.stop="collapsed = true">
 							<span :class="$style.showLessLabel">{{ i18n.ts.showLess }}</span>
 						</button>
 					</div>
@@ -205,8 +205,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 				/>
 				<MkCwButton v-if="!recap" v-model="showContent" :text="appearNote.text" :renote="appearNote.renote" :files="appearNote.files" :poll="appearNote.poll" style="margin: 4px 0;" @click.stop/>
 			</p>
-			<div v-show="recap || appearNote.cw == null || showContent" :class="[{ [$style.contentCollapsed]: collapsed }]">
-				<div :class="$style.text">
+			<div v-show="recap || appearNote.cw == null || showContent" :class="[{ [$style.contentCollapsed]: !recap && collapsed }]">
+				<div :class="[$style.text, { [$style.recapText]: recap }]">
 					<span v-if="appearNote.isHidden" style="opacity: 0.5">({{ i18n.ts._ffVisibility.private }})</span>
 					<MkA v-if="appearNote.replyId && (forceShowReplyTargetNote || prefer.s.showReplyTargetNote)" :class="$style.replyIcon" :to="`/notes/${appearNote.replyId}`" @click.stop><i class="ti ti-arrow-back-up"></i></MkA>
 					<Mfm
@@ -285,7 +285,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 						<span v-if="appearNote.files && appearNote.files.length > 0" :class="$style.label">({{ collapseLabel }})</span>
 					</span>
 				</button>
-				<button v-else-if="canCollapse && !collapsed && (!recap || appearNote.cw == null)" :class="$style.showLess" class="_button" @click.stop="collapsed = true">
+				<button v-else-if="canCollapse && !collapsed" :class="$style.showLess" class="_button" @click.stop="collapsed = true">
 					<span :class="$style.showLessLabel">{{ i18n.ts.showLess }}</span>
 				</button>
 			</div>
@@ -534,8 +534,8 @@ const parsed = computed(() => appearNote.text ? parseMfmCached(appearNote.text) 
 const urls = computed(() => !props.recap && parsed.value ? extractUrlFromMfm(parsed.value).filter((url) => appearNote.renote?.url !== url && appearNote.renote?.uri !== url) : null);
 const isLong = shouldCollapsed(appearNote, urls.value ?? []);
 const isMFM = shouldMfmCollapsed(appearNote);
-const canCollapse = computed(() => (isLong && (props.recap || prefer.s.collapseLongNoteContent)) ||
-	(isMFM && prefer.s.collapseDefault) || ((appearNote.files?.length ?? 0) > 0 && prefer.s.allMediaNoteCollapse));
+const canCollapse = computed(() => !props.recap && ((isLong && prefer.s.collapseLongNoteContent) ||
+	(isMFM && prefer.s.collapseDefault) || ((appearNote.files?.length ?? 0) > 0 && prefer.s.allMediaNoteCollapse)));
 const collapsed = ref(appearNote.cw == null && canCollapse.value);
 const muted = ref(checkMute(appearNote, $i?.mutedWords));
 const hardMuted = ref(props.withHardMute && checkMute(appearNote, $i?.hardMutedWords, true));
@@ -1411,6 +1411,14 @@ function emitUpdReaction(emoji: string, delta: number) {
 
 .text {
 	overflow-wrap: break-word;
+}
+
+.recapText {
+	display: -webkit-box;
+	-webkit-box-orient: vertical;
+	-webkit-line-clamp: 6;
+	max-height: 9em;
+	overflow: hidden;
 }
 
 .replyIcon {
