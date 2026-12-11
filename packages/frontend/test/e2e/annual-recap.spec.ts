@@ -15,7 +15,7 @@ test('shares the preview PNG with its caption and preserves the existing draft',
 	const account = { ...await api(baseURL!, 'i', { i: user.token }), token: user.token };
 	const createNote = async (text: string) => (await api(baseURL!, 'notes/create', { i: user.token, text })).createdNote;
 	const renoted = { ...await createNote('garden '.repeat(90)), renoteCount: 17 };
-	const reacted = { ...await createNote('flowers'), reactions: { '👍': 23 }, reactionCount: 23 };
+	const reacted = { ...await createNote('flowers'), cw: 'Garden warning', reactions: { '👍': 23 }, reactionCount: 23 };
 	const draft = JSON.stringify({ ['note:' + user.id]: { updatedAt: Date.now(), data: { text: 'Saved draft', files: [] } } });
 	await page.addInitScript(({ account, draft }) => {
 		localStorage.setItem('account', JSON.stringify(account));
@@ -66,6 +66,13 @@ test('shares the preview PNG with its caption and preserves the existing draft',
 	expect(bottomPixels.slice(0, 4)).toEqual([73, 20, 39, 255]);
 	expect(bottomPixels[31]).toBeGreaterThan(0);
 	const firstUrl = await preview.getAttribute('src');
+	await expect(preview).toHaveAttribute('alt', /Garden warning flowers/);
+	const save = page.getByRole('link', { name: 'Save image' });
+	await expect(save).toHaveAttribute('href', firstUrl!);
+	const downloading = page.waitForEvent('download');
+	await save.click();
+	expect((await downloading).suggestedFilename()).toBe('CherryPick-2024.png');
+	await expect(page.getByTestId('post-form-text')).toHaveCount(0);
 	let release!: () => void;
 	const hold = new Promise<void>(resolve => { release = resolve; });
 	await page.route('**/api/drive/files/create', async route => {
@@ -111,6 +118,7 @@ test('shares the preview PNG with its caption and preserves the existing draft',
 	await page.goto('/settings/annual-recap');
 	await expect(page.getByText('Available December 10–31 (UTC).')).toBeVisible();
 	await expect(preview).toHaveCount(0);
+	await expect(save).toHaveCount(0);
 	await expect(page.getByRole('button', { name: 'Share with note' })).toHaveCount(0);
 
 	await page.route('**/api/i/annual-recap', route => route.fulfill({ json: {

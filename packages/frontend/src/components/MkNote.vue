@@ -77,7 +77,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 							</template>
 						</I18n>
 					</MkInfo>
-					<MkEvent v-if="appearNote.event && (!recap || appearNote.cw == null)" :note="appearNote"/>
+					<MkEvent v-if="appearNote.event" :note="appearNote"/>
 					<div v-if="appearNote.replyId && appearNote.reply && !(forceShowReplyTargetNote || prefer.s.showReplyTargetNote)" style="margin-bottom: 4px;">
 						<MkA :class="$style.replyIcon" :to="`/notes/${appearNote.replyId}`" @click.stop><i class="ti ti-arrow-back-up"></i></MkA>
 						<MkA v-user-preview="appearNote.reply.userId" :class="$style.replyToText" :to="userPage(appearNote.reply.user)" @click.stop><span v-html="replyTo"></span></MkA>
@@ -91,9 +91,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 							:enableEmojiMenu="!!$i"
 							:enableEmojiMenuReaction="!!$i"
 						/>
-						<MkCwButton v-model="showContent" :text="appearNote.text" :renote="appearNote.renote" :files="appearNote.files" :poll="appearNote.poll" style="margin: 4px 0;" @click.stop/>
+						<MkCwButton v-if="!recap" v-model="showContent" :text="appearNote.text" :renote="appearNote.renote" :files="appearNote.files" :poll="appearNote.poll" style="margin: 4px 0;" @click.stop/>
 					</p>
-					<div v-if="!recap || appearNote.cw == null" v-show="appearNote.cw == null || showContent" :class="[{ [$style.contentCollapsed]: collapsed }]">
+					<div v-show="recap || appearNote.cw == null || showContent" :class="[{ [$style.contentCollapsed]: collapsed }]">
 						<div :class="$style.text">
 							<span v-if="appearNote.isHidden" style="opacity: 0.5">({{ i18n.ts._ffVisibility.private }})</span>
 							<MkA v-if="appearNote.replyId && (forceShowReplyTargetNote || prefer.s.showReplyTargetNote)" :class="$style.replyIcon" :to="`/notes/${appearNote.replyId}`" @click.stop><i class="ti ti-arrow-back-up"></i></MkA>
@@ -173,7 +173,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 								<span v-if="appearNote.files && appearNote.files.length > 0" :class="$style.label">({{ collapseLabel }})</span>
 							</span>
 						</button>
-						<button v-else-if="canCollapse && !collapsed" :class="$style.showLess" class="_button" @click.stop="collapsed = true">
+						<button v-else-if="canCollapse && !collapsed && (!recap || appearNote.cw == null)" :class="$style.showLess" class="_button" @click.stop="collapsed = true">
 							<span :class="$style.showLessLabel">{{ i18n.ts.showLess }}</span>
 						</button>
 					</div>
@@ -189,7 +189,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 					</template>
 				</I18n>
 			</MkInfo>
-			<MkEvent v-if="appearNote.event && (!recap || appearNote.cw == null)" :note="appearNote"/>
+			<MkEvent v-if="appearNote.event" :note="appearNote"/>
 			<div v-if="appearNote.replyId && appearNote.reply && !(forceShowReplyTargetNote || prefer.s.showReplyTargetNote)" style="margin-bottom: 4px;">
 				<MkA :class="$style.replyIcon" :to="`/notes/${appearNote.replyId}`" @click.stop><i class="ti ti-arrow-back-up"></i></MkA>
 				<MkA v-user-preview="appearNote.reply.userId" :class="$style.replyToText" :to="userPage(appearNote.reply.user)" @click.stop><span v-html="replyTo"></span></MkA>
@@ -203,9 +203,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 					:enableEmojiMenu="!!$i"
 					:enableEmojiMenuReaction="!!$i"
 				/>
-				<MkCwButton v-model="showContent" :text="appearNote.text" :renote="appearNote.renote" :files="appearNote.files" :poll="appearNote.poll" style="margin: 4px 0;" @click.stop/>
+				<MkCwButton v-if="!recap" v-model="showContent" :text="appearNote.text" :renote="appearNote.renote" :files="appearNote.files" :poll="appearNote.poll" style="margin: 4px 0;" @click.stop/>
 			</p>
-			<div v-if="!recap || appearNote.cw == null" v-show="appearNote.cw == null || showContent" :class="[{ [$style.contentCollapsed]: collapsed }]">
+			<div v-show="recap || appearNote.cw == null || showContent" :class="[{ [$style.contentCollapsed]: collapsed }]">
 				<div :class="$style.text">
 					<span v-if="appearNote.isHidden" style="opacity: 0.5">({{ i18n.ts._ffVisibility.private }})</span>
 					<MkA v-if="appearNote.replyId && (forceShowReplyTargetNote || prefer.s.showReplyTargetNote)" :class="$style.replyIcon" :to="`/notes/${appearNote.replyId}`" @click.stop><i class="ti ti-arrow-back-up"></i></MkA>
@@ -285,7 +285,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 						<span v-if="appearNote.files && appearNote.files.length > 0" :class="$style.label">({{ collapseLabel }})</span>
 					</span>
 				</button>
-				<button v-else-if="canCollapse && !collapsed" :class="$style.showLess" class="_button" @click.stop="collapsed = true">
+				<button v-else-if="canCollapse && !collapsed && (!recap || appearNote.cw == null)" :class="$style.showLess" class="_button" @click.stop="collapsed = true">
 					<span :class="$style.showLessLabel">{{ i18n.ts.showLess }}</span>
 				</button>
 			</div>

@@ -12,7 +12,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 	<p v-else-if="stats && !hasActivity">{{ labels.empty }}</p>
 	<template v-if="image">
 		<button class="_button" :disabled="sharing" :aria-label="i18n.ts.shareWithNote" @click="share"><img :src="image" :alt="description" :class="$style.preview"/></button>
-		<MkButton primary :disabled="sharing" @click="share">{{ i18n.ts.shareWithNote }}</MkButton>
+		<div class="_buttons">
+			<MkButton primary :disabled="sharing" @click="share">{{ i18n.ts.shareWithNote }}</MkButton>
+			<MkButton type="a" :href="image" :download="fileName">{{ labels.saveImage }}</MkButton>
+		</div>
 		<p>{{ scope }}</p>
 		<details><summary>{{ i18n.ts.caption }}</summary><p :class="$style.description">{{ description }}</p></details>
 		<MkA v-for="item in featured" :key="item.note.id" :to="`/notes/${item.note.id}`">{{ item.title }}</MkA>
@@ -77,6 +80,7 @@ const account = `@${$i?.username}@${host}`;
 const result = shallowRef<entities.IAnnualRecapResponse>();
 const stats = computed(() => result.value?.stats);
 const year = computed(() => result.value?.asOf.slice(0, 4));
+const fileName = computed(() => `CherryPick-${year.value}.png`);
 const scope = computed(() => result.value ? new Date(result.value.asOf).toLocaleDateString(lang, { timeZone: 'UTC' }) + ' UTC · ' + labels.scope : '');
 const hasActivity = computed(() => stats.value && (stats.value.notesCount || stats.value.reactions.length));
 const metrics = computed<[string, number][]>(() => stats.value ? [
@@ -96,7 +100,7 @@ const featured = computed(() => {
 function describeNote({ note, title }: typeof featured.value[number]) {
 	const counts = Object.entries(note.reactions).filter(([, count]) => count > 0)
 		.map(([name, count]) => name + ' ×' + count).join(' ');
-	const content = note.cw ?? [note.text, note.event?.title, note.event?.start, note.event?.end, note.poll?.choices.map(c => c.text).join(', '), ...(note.files ?? []).map(file => file.isSensitive ? i18n.ts.sensitive : file.comment ?? file.name)].filter(Boolean).join(' ');
+	const content = [note.cw, note.text, note.event?.title, note.event?.start, note.event?.end, note.poll?.choices.map(c => c.text).join(', '), ...(note.files ?? []).map(file => file.isSensitive ? i18n.ts.sensitive : file.comment ?? file.name)].filter(Boolean).join(' ');
 	return [title, new Date(note.createdAt).toLocaleDateString(lang), i18n.ts.renotes + ' ' + note.renoteCount, counts, content].filter(Boolean).join(' · ');
 }
 
@@ -222,7 +226,7 @@ async function share() {
 	sharing.value = true;
 	try {
 		upload = uploadFile(blob, {
-			name: `CherryPick-${year.value}.png`, folderId: prefer.s.uploadFolder,
+			name: fileName.value, folderId: prefer.s.uploadFolder,
 			caption: caption.value,
 		});
 		const file = await upload.filePromise.catch(() => null);

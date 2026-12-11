@@ -70,6 +70,31 @@ function makeNote(): Misskey.entities.Note {
 	} as unknown as Misskey.entities.Note;
 }
 
+const renderOptions = {
+	directives: { tooltip: {}, 'user-preview': {}, hotkey: {}, 'adaptive-bg': {} },
+	stubs: {
+		MkNoteHeader: false,
+		MkA: { template: '<a><slot /></a>' },
+		Mfm: { props: ['text'], template: '<span>{{ text }}</span>' },
+		MkUserName: true, MkAvatar: true, MkAcct: true, MkTime: true,
+		I18n: true, MkLoading: true, MkResult: true,
+		MkNoteSub: true, MkNoteSimple: true, MkReactionsViewer: true,
+		MkMediaList: true, MkCwButton: true, MkPoll: true, MkUrlPreview: true,
+		MkEvent: true, MkInfo: true, MkInstanceTicker: true, MkUserCardMini: true,
+		MkPagination: true, MkReactionIcon: true, MkButton: true,
+		MkPostForm: true, MkNoteHistory: true, MkSwitch: true,
+	},
+};
+
+test.each([false, true])('renders the expanded recap warning and body with gap layout %s', showGap => {
+	prefer.commit('showGapBodyOfTheNote', showGap);
+	const note = { ...makeNote(), cw: 'Warning', text: 'Flowers '.repeat(90).trim() };
+	const view = render(MkNote, { props: { note, recap: true, mock: true }, global: renderOptions });
+	expect(view.getByText(note.cw)).toBeTruthy();
+	expect(view.getByText(note.text).closest('[style*="display: none"]')).toBeNull();
+	expect(view.container.querySelector('mk-cw-button-stub')).toBeNull();
+});
+
 for (const component of [MkNote, MkNoteDetailed]) {
 	for (const plugin of [false, true]) {
 		test(`${component.__name} renders streamed edits after ${plugin ? 'plugin replacement' : 'cloning'}`, async () => {
@@ -77,21 +102,7 @@ for (const component of [MkNote, MkNoteDetailed]) {
 			const sourceNote = makeNote();
 			const wrapper = render(component, {
 				props: { note: sourceNote },
-				global: {
-					directives: { tooltip: {}, 'user-preview': {}, hotkey: {}, 'adaptive-bg': {} },
-					stubs: {
-						MkNoteHeader: false,
-						MkA: { template: '<a><slot /></a>' },
-						Mfm: { props: ['text'], template: '<span>{{ text }}</span>' },
-						MkUserName: true, MkAvatar: true, MkAcct: true, MkTime: true,
-						I18n: true, MkLoading: true, MkResult: true,
-						MkNoteSub: true, MkNoteSimple: true, MkReactionsViewer: true,
-						MkMediaList: true, MkCwButton: true, MkPoll: true, MkUrlPreview: true,
-						MkEvent: true, MkInfo: true, MkInstanceTicker: true, MkUserCardMini: true,
-						MkPagination: true, MkReactionIcon: true, MkButton: true,
-						MkPostForm: true, MkNoteHistory: true, MkSwitch: true,
-					},
-				},
+				global: renderOptions,
 			});
 			await flushUpdates();
 			expect(wrapper.container.textContent).toContain(plugin ? 'Plugin text' : 'Original text');

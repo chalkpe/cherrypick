@@ -17273,6 +17273,10 @@ export interface Locale extends ILocale {
     };
     "_annualRecap": {
         /**
+         * 画像を保存
+         */
+        "saveImage": string;
+        /**
          * 私の年間まとめ
          */
         "title": string;
