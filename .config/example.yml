@@ -171,6 +171,7 @@ db:
   #disableCache: true
 
   # Extra Connection options
+  # JIT is turned off by default (options: '-c jit=off'); setting `options` here overrides it.
   #extra:
   #  ssl: true
 
