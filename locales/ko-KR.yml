@@ -4472,6 +4472,7 @@ _noteCleanup:
 
 _annualRecap:
   bannerTitle: "연말 결산"
+  bannerDescription: "올해의 활동을 한 장으로 만나보세요."
   viewRecap: "결산 보기"
   saveImage: "이미지 저장"
   title: "나의 연말 결산"

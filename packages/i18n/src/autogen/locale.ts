@@ -17277,6 +17277,10 @@ export interface Locale extends ILocale {
          */
         "bannerTitle": string;
         /**
+         * 今年の活動を一枚のカードで振り返りましょう。
+         */
+        "bannerDescription": string;
+        /**
          * まとめを見る
          */
         "viewRecap": string;

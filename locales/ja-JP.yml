@@ -4603,6 +4603,7 @@ _noteCleanup:
 
 _annualRecap:
   bannerTitle: "年間まとめ"
+  bannerDescription: "今年の活動を一枚のカードで振り返りましょう。"
   viewRecap: "まとめを見る"
   saveImage: "画像を保存"
   title: "私の年間まとめ"

@@ -4466,6 +4466,7 @@ _noteCleanup:
 
 _annualRecap:
   bannerTitle: "Year in review"
+  bannerDescription: "See your year of activity in one card."
   viewRecap: "View recap"
   saveImage: "Save image"
   title: "My year in review"
