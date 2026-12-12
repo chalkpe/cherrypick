@@ -47,8 +47,8 @@ function dismiss() {
 	flex-direction: column;
 	align-items: center;
 	box-sizing: border-box;
-	min-height: 216px;
-	padding: 26px 16px 8px;
+	min-height: 162px;
+	padding: 10px 16px 4px;
 	margin-bottom: var(--MI-margin);
 	text-align: center;
 	overflow-wrap: anywhere;
@@ -71,7 +71,7 @@ function dismiss() {
 }
 
 .description {
-	margin: 6px 0 16px;
+	margin: 4px 0 6px;
 	line-height: 1.5;
 }
 
