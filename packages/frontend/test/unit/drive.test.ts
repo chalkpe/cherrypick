@@ -8,11 +8,12 @@ import { afterEach, expect, test, vi } from 'vitest';
 import { file, folder } from '../../.storybook/fakes.js';
 import MkDrive from '@/components/MkDrive.vue';
 import MkStickyContainer from '@/components/global/MkStickyContainer.vue';
-import { apiWithDialog, contextMenu, popupMenu } from '@/os.js';
+import { contextMenu, popupMenu } from '@/os.js';
 import { i18n } from '@/i18n.js';
 import type { MenuSwitch } from '@/types/menu.js';
 
-vi.mock('@/os.js', () => ({ contextMenu: vi.fn(), popupMenu: vi.fn(), apiWithDialog: vi.fn() }));
+vi.mock('@/os.js', () => ({ contextMenu: vi.fn(), popupMenu: vi.fn(), waiting: vi.fn(() => vi.fn()), toast: vi.fn() }));
+const bulkMove = vi.fn();
 vi.mock('@/preferences.js', () => ({ prefer: { s: {}, r: { enableInfiniteScroll: { value: false } } } }));
 vi.mock('@/utility/drive.js', () => ({ selectDriveFolder: vi.fn().mockResolvedValue({ canceled: false, folders: [null] }) }));
 
@@ -23,9 +24,13 @@ const nestedFile = { ...rootFile, id: 'nested-file', name: 'Nested file', folder
 function renderDrive(select: 'file' | null = null): RenderResult {
 	vi.spyOn(window, 'fetch').mockImplementation(async (input, init) => {
 		const request = new Request(input, init);
-		const { folderId } = await request.json() as { folderId: string | null };
+		const body = await request.json() as { folderId: string | null; fileIds?: string[] };
+		const { folderId } = body;
 		const { pathname } = new URL(request.url);
 		switch (pathname) {
+			case '/api/drive/files/move-bulk':
+				bulkMove({ fileIds: body.fileIds, folderId });
+				return new Response(null, { status: 204 });
 			case '/api/drive/folders/show': return Response.json(subfolder);
 			case '/api/drive/folders': return Response.json(folderId ? [] : [subfolder]);
 			case '/api/drive/files': return Response.json(folderId ? [nestedFile] : [rootFile]);
@@ -67,7 +72,7 @@ test('Exiting Drive edit mode clears the selection before moving files from anot
 	if (!move || !('action' in move)) throw new Error('Move action is missing');
 	move.action(new PointerEvent('click'));
 
-	await waitFor(() => expect(apiWithDialog).toHaveBeenCalledWith('drive/files/move-bulk', { fileIds: [nestedFile.id], folderId: null }));
+	await waitFor(() => expect(bulkMove).toHaveBeenCalledWith({ fileIds: [nestedFile.id], folderId: null }));
 });
 
 test('The file picker keeps files selected across folders', async () => {
