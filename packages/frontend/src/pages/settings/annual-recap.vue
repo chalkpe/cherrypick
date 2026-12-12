@@ -16,7 +16,6 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<MkButton primary :disabled="sharing" @click="share">{{ i18n.ts.shareWithNote }}</MkButton>
 			<MkButton type="a" :href="image" :download="fileName">{{ labels.saveImage }}</MkButton>
 		</div>
-		<details><summary>{{ i18n.ts.caption }}</summary><p :class="$style.description">{{ description }}</p></details>
 		<MkA v-for="item in featured" :key="item.note.id" :to="`/notes/${item.note.id}`">{{ item.title }}</MkA>
 	</template>
 	<div v-if="stats && hasActivity && !image" :class="$style.stage" inert aria-hidden="true">
@@ -268,7 +267,6 @@ definePage(() => ({ title: labels.title, icon: 'ti ti-gift' }));
 
 <style lang="scss" module>
 .heading { margin: 0; font-size: 1.4em; }
-.description { white-space: pre-line; overflow-wrap: anywhere; }
 .preview { display: block; width: 100%; max-width: 540px; margin: auto; }
 .stage { position: fixed; left: -200vw; top: 0; pointer-events: none; }
 .card {
@@ -291,7 +289,7 @@ definePage(() => ({ title: labels.title, icon: 'ti ti-gift' }));
 .metrics b { display: block; font-size: 36px; line-height: 1.2; }
 .chart { margin-top: 15px; height: 91px; align-items: end; gap: 4px; text-align: center; }
 .chart > div { flex: 1; min-width: 0; }
-.chart i { display: block; background: var(--MI_THEME-fg); opacity: 0.55; }
+.chart i { display: block; border-radius: 4px 4px 0 0; background: var(--MI_THEME-fg); opacity: 0.55; }
 .chart .peak { background: var(--MI_THEME-accent); opacity: 1; }
 .bottom > section { flex: 45 1 0; }
 .bottom .tag { flex-grow: 55; }
