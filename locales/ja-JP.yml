@@ -4602,6 +4602,8 @@ _noteCleanup:
   keepRunError: "残すルールでは自動整理を使えません。"
 
 _annualRecap:
+  bannerTitle: "年間まとめ"
+  viewRecap: "まとめを見る"
   saveImage: "画像を保存"
   title: "私の年間まとめ"
   renoted: "一番リノートされたノート"

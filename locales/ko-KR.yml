@@ -4471,6 +4471,8 @@ _noteCleanup:
   keepRunError: "남기기 규칙은 자동 정리를 사용할 수 없어요."
 
 _annualRecap:
+  bannerTitle: "연말 결산"
+  viewRecap: "결산 보기"
   saveImage: "이미지 저장"
   title: "나의 연말 결산"
   renoted: "가장 많이 리노트된 노트"

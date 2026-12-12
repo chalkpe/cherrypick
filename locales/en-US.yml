@@ -4465,6 +4465,8 @@ _noteCleanup:
   keepRunError: "Keep rules cannot use automatic cleanup."
 
 _annualRecap:
+  bannerTitle: "Year in review"
+  viewRecap: "View recap"
   saveImage: "Save image"
   title: "My year in review"
   renoted: "Most renoted note"

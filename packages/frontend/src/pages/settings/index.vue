@@ -43,7 +43,7 @@ import MkInfo from '@/components/MkInfo.vue';
 import MkSuperMenu from '@/components/MkSuperMenu.vue';
 import { $i } from '@/i.js';
 import { clearCache } from '@/utility/clear-cache.js';
-import { misskeyApi } from '@/utility/misskey-api.js';
+import { useAnnualRecapYear } from '@/composables/use-annual-recap-year.js';
 import { instance } from '@/instance.js';
 import { definePage, provideMetadataReceiver, provideReactiveMetadata } from '@/page.js';
 import * as os from '@/os.js';
@@ -83,10 +83,11 @@ function skipAutoBackup() {
 	store.set('showPreferencesAutoCloudBackupSuggestion', false);
 }
 
-const recapAvailable = ref(false);
+const active = ref(false);
+const recapYear = useAnnualRecapYear(() => !!$i && active.value && router.currentRef.value.route.name === 'settings' && (!narrow.value || currentPage.value?.route.name == null));
 
 const menuDef = computed<SuperMenuDef[]>(() => [{
-	items: [...(recapAvailable.value ? [{
+	items: [...(recapYear.value !== null ? [{
 		icon: 'ti ti-gift',
 		text: i18n.ts._annualRecap.title,
 		to: '/settings/annual-recap',
@@ -221,25 +222,6 @@ const menuDef = computed<SuperMenuDef[]>(() => [{
 		danger: true,
 	}],
 }]);
-
-const active = ref(false);
-watch(() => active.value && router.currentRef.value.route.name === 'settings' && (!narrow.value || currentPage.value?.route.name == null), (visible, _, onCleanup) => {
-	recapAvailable.value = false;
-	if (!visible || !$i) return;
-	let cancelled = false;
-	let timer: number;
-	onCleanup(() => {
-		cancelled = true;
-		window.clearTimeout(timer);
-	});
-	misskeyApi('i/annual-recap', { statusOnly: true }).then(({ available, asOf }) => {
-		if (cancelled || !available) return;
-		recapAvailable.value = true;
-		const now = new Date(asOf);
-		const remaining = Date.UTC(now.getUTCFullYear() + 1, 0, 1) - now.getTime();
-		timer = window.setTimeout(() => { recapAvailable.value = false; }, remaining);
-	}).catch(() => {});
-}, { flush: 'sync' });
 
 onMounted(() => {
 	active.value = true;
