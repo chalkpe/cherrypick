@@ -336,7 +336,9 @@ export class QueryService {
 		q.setParameter('noteVisibilityNow', Date.now());
 
 		if (me == null) {
-			q.andWhere('user.requireSigninToViewContents = FALSE').andWhere(visibleByAge).andWhere(publiclyVisible);
+			// 로그인 필요 설정은 공개 범위를 바꾸지 않으므로 로그인한 본인의 공개 집계에는 적용하지 않는다.
+			if (!authenticatedPublicExport) q.andWhere('user.requireSigninToViewContents = FALSE');
+			q.andWhere(visibleByAge).andWhere(publiclyVisible);
 			if (!authenticatedPublicExport && this.meta.ugcVisibilityForVisitor === 'local') q.andWhere('user.host IS NULL');
 			return;
 		}

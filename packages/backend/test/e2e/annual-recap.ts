@@ -157,4 +157,44 @@ describe('i/annual-recap', () => {
 			vi.useRealTimers();
 		}
 	});
+
+	test('counts own notes of an account that requires sign-in to view contents', async () => {
+		const account = await signup({ username: 'recapsignin' });
+		await db.getRepository(MiUser).update(account.id, { requireSigninToViewContents: true });
+		const me = await db.getRepository(MiUser).findOneByOrFail({ id: account.id }) as MiLocalUser;
+		const save = (date: string, data: Partial<MiNote> = {}) => db.getRepository(MiNote).save({
+			id: id(date), userId: me.id, text: 'note', visibility: 'public', deliveryTargets: null, ...data,
+		});
+		const first = await save('2021-03-01', { renoteCount: 1 });
+		await save('2021-03-02', { visibility: 'home' });
+		await save('2021-03-03', { visibility: 'followers' });
+		try {
+			vi.setSystemTime(new Date('2021-12-10T00:00:00Z'));
+			const { stats } = await endpoint.exec({}, me, null, null);
+			expect(stats).toMatchObject({
+				notesCount: 2, activeDays: 2, longestStreak: 2, months: [0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+				mostRenoted: { id: first.id, text: 'note' },
+			});
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
+	test('ranks reactions to notes of accounts that require sign-in to view contents', async () => {
+		const account = await signup({ username: 'recapreactor' });
+		const author = await signup({ username: 'recapsigninauthor' });
+		await db.getRepository(MiUser).update(author.id, { requireSigninToViewContents: true });
+		const me = await db.getRepository(MiUser).findOneByOrFail({ id: account.id }) as MiLocalUser;
+		const target = await db.getRepository(MiNote).save({
+			id: id('2021-03-01'), userId: author.id, text: 'note', visibility: 'public', deliveryTargets: null,
+		});
+		await db.getRepository(MiNoteReaction).save({ id: id('2021-03-02'), userId: me.id, noteId: target.id, reaction: '😆' });
+		try {
+			vi.setSystemTime(new Date('2021-12-10T00:00:00Z'));
+			const { stats } = await endpoint.exec({}, me, null, null);
+			expect(stats.reactions).toEqual([{ name: '😆', count: 1 }]);
+		} finally {
+			vi.useRealTimers();
+		}
+	});
 });
