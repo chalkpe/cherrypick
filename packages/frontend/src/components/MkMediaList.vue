@@ -5,6 +5,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <template>
 <div :class="$style.root">
+	<span v-if="medias.hidden">{{ i18n.ts.sensitive }} ({{ medias.hidden }})</span>
 	<XBanner v-for="media in medias.nonPreviewable" :key="media.id" :media="media"/>
 	<div v-if="count > 0" :class="$style.container">
 		<div
@@ -53,7 +54,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { computed, markRaw, onMounted, onUnmounted, useTemplateRef } from 'vue';
+import { computed, inject, markRaw, onMounted, onUnmounted, useTemplateRef } from 'vue';
 import * as Misskey from 'cherrypick-js';
 import type { Content } from '@/components/MkLightbox.item.vue';
 import type { MediaComponentExposes } from '@/types/media-component.js';
@@ -64,6 +65,8 @@ import XVideo from '@/components/MkMediaVideo.vue';
 import * as os from '@/os.js';
 import { prefer } from '@/preferences.js';
 import { isPreviewable, getType } from '@/utility/lightbox.js';
+import { DI } from '@/di.js';
+import { i18n } from '@/i18n.js';
 import { genId } from '@/utility/id.js';
 
 const props = defineProps<{
@@ -74,10 +77,16 @@ const props = defineProps<{
 }>();
 
 const gallery = useTemplateRef('gallery');
+const recap = inject(DI.annualRecapCapture, false);
 const medias = computed(() => {
 	const previewable: Misskey.entities.DriveFile[] = [];
 	const nonPreviewable: Misskey.entities.DriveFile[] = [];
+	let hidden = 0;
 	for (const file of props.mediaList) {
+		if (recap && file.isSensitive) {
+			hidden++;
+			continue;
+		}
 		if (isPreviewable(file.type)) {
 			previewable.push(file);
 		} else {
@@ -86,6 +95,7 @@ const medias = computed(() => {
 	}
 
 	return {
+		hidden,
 		previewable,
 		nonPreviewable,
 	};

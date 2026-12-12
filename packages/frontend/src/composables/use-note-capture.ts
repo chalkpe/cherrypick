@@ -215,6 +215,7 @@ export function useNoteCapture(props: {
 	note: Misskey.entities.Note;
 	parentNote: Misskey.entities.Note | null;
 	mock?: boolean;
+	snapshot?: boolean;
 }): {
 	$note: Reactive<ReactiveNoteData>;
 	subscribe: () => void;
@@ -237,6 +238,10 @@ export function useNoteCapture(props: {
 		myReaction: note.myReaction,
 		pollChoices: note.poll?.choices ?? [],
 	});
+
+	if (props.snapshot) {
+		return { $note, subscribe: () => {} };
+	}
 
 	noteEvents.on(`reacted:${note.id}`, onReacted);
 	noteEvents.on(`unreacted:${note.id}`, onUnreacted);

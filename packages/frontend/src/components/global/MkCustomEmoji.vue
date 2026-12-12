@@ -14,9 +14,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 	@click="onClick"
 />
 <img
-	v-else-if="errored && fallbackToImage"
+	v-else-if="(errored && fallbackToImage) || (recap && (errored || !url))"
 	:class="[$style.root, { [$style.normal]: normal, [$style.noStyle]: noStyle }]"
 	src="/client-assets/dummy.png"
+	:alt="recap ? alt : undefined"
 	:title="alt"
 	draggable="false"
 	style="-webkit-user-drag: none;"
@@ -70,6 +71,7 @@ const props = defineProps<{
 	ignoreMuted?: boolean;
 }>();
 
+const recap = inject(DI.annualRecapCapture, false);
 const react = inject(DI.mfmEmojiReactCallback, null);
 
 const customEmojiName = computed(() => normalizeCustomEmojiName(props.name));

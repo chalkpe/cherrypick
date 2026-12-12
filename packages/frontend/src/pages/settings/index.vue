@@ -35,7 +35,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script setup lang="ts">
-import { computed, onActivated, onMounted, onUnmounted, ref, useTemplateRef, watch } from 'vue';
+import { computed, onActivated, onDeactivated, onMounted, onUnmounted, ref, useTemplateRef, watch } from 'vue';
 import type { PageMetadata } from '@/page.js';
 import type { SuperMenuDef } from '@/components/MkSuperMenu.vue';
 import { i18n } from '@/i18n.js';
@@ -43,6 +43,7 @@ import MkInfo from '@/components/MkInfo.vue';
 import MkSuperMenu from '@/components/MkSuperMenu.vue';
 import { $i } from '@/i.js';
 import { clearCache } from '@/utility/clear-cache.js';
+import { useAnnualRecapYear } from '@/composables/use-annual-recap-year.js';
 import { instance } from '@/instance.js';
 import { definePage, provideMetadataReceiver, provideReactiveMetadata } from '@/page.js';
 import * as os from '@/os.js';
@@ -82,8 +83,16 @@ function skipAutoBackup() {
 	store.set('showPreferencesAutoCloudBackupSuggestion', false);
 }
 
+const active = ref(false);
+const recapYear = useAnnualRecapYear(() => !!$i && active.value && router.currentRef.value.route.name === 'settings' && (!narrow.value || currentPage.value?.route.name == null));
+
 const menuDef = computed<SuperMenuDef[]>(() => [{
-	items: [{
+	items: [...(recapYear.value !== null ? [{
+		icon: 'ti ti-gift',
+		text: i18n.ts._annualRecap.title,
+		to: '/settings/annual-recap',
+		active: currentPage.value?.route.name === 'annual-recap',
+	}] : []), {
 		icon: 'ti ti-user',
 		text: i18n.ts.profile,
 		to: '/settings/profile',
@@ -215,6 +224,7 @@ const menuDef = computed<SuperMenuDef[]>(() => [{
 }]);
 
 onMounted(() => {
+	active.value = true;
 	if (el.value == null) return; // TSを黙らすため
 
 	ro.observe(el.value);
@@ -226,7 +236,10 @@ onMounted(() => {
 	}
 });
 
+onDeactivated(() => { active.value = false; });
+
 onActivated(() => {
+	active.value = true;
 	if (el.value == null) return; // TSを黙らすため
 
 	narrow.value = el.value.offsetWidth < NARROW_THRESHOLD;

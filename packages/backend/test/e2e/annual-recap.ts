@@ -1,0 +1,160 @@
+/*
+ * SPDX-FileCopyrightText: noridev and cherrypick-project
+ * SPDX-License-Identifier: AGPL-3.0-only
+ */
+
+import { note as sdkNote } from 'cherrypick-js';
+import { Test } from '@nestjs/testing';
+import type { TestingModule } from '@nestjs/testing';
+import { afterAll, beforeAll, describe, expect, test, vi } from 'vitest';
+import { GlobalModule } from '@/GlobalModule.js';
+import { CoreModule } from '@/core/CoreModule.js';
+import { ReactionsBufferingService } from '@/core/ReactionsBufferingService.js';
+import { DI } from '@/di-symbols.js';
+import { MiNote, MiUser, MiChannel, MiNoteReaction, MiEvent, MiPoll, MiPollVote, type MiMeta } from '@/models/_.js';
+import type { MiLocalUser } from '@/models/User.js';
+import { genAidx } from '@/misc/id/aidx.js';
+import AnnualRecap from '@/server/api/endpoints/i/annual-recap.js';
+import { api, initTestDb, signup } from '../utils.js';
+
+describe('i/annual-recap', () => {
+	let app: TestingModule;
+	let db: Awaited<ReturnType<typeof initTestDb>>;
+	let owner: MiLocalUser;
+	let endpoint: AnnualRecap;
+	const id = (date: string) => genAidx(Date.parse(date));
+	beforeAll(async () => {
+		const account = await signup({ username: 'recap' });
+		expect((await api('admin/update-meta', { ugcVisibilityForVisitor: 'none' }, account)).status).toBe(204);
+		db = await initTestDb(true);
+		app = await Test.createTestingModule({ imports: [GlobalModule, CoreModule], providers: [AnnualRecap] })
+			.overrideProvider(DI.db).useValue(db).compile();
+		await app.init();
+		owner = await db.getRepository(MiUser).findOneByOrFail({ id: account.id }) as MiLocalUser;
+		endpoint = app.get(AnnualRecap);
+	});
+	afterAll(async () => {
+		await app?.close();
+		if (db?.isInitialized) await db.destroy();
+	});
+
+	test('requires authentication', async () => {
+		expect((await api('i/annual-recap', {})).status).toBe(401);
+	});
+
+	test('uses UTC season boundaries', async () => {
+		try {
+			for (const [date, available] of [
+				['2024-12-09T23:59:59.999Z', false], ['2024-12-10T00:00:00Z', true],
+				['2024-12-31T23:59:59.999Z', true], ['2025-01-01T00:00:00Z', false],
+			] as const) {
+				vi.setSystemTime(new Date(date));
+				expect(await endpoint.exec({ statusOnly: true }, owner, null, null)).toMatchObject({ available, stats: null });
+			}
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
+	test('uses shareable delivery targets and packed counts for poll-only quotes', async () => {
+		const notes = db.getRepository(MiNote);
+		const save = (data: Partial<MiNote>) => notes.save({
+			id: id('2022-02-01'), userId: owner.id, visibility: 'public', text: 'note', ...data,
+		});
+		const original = await save({ deliveryTargets: null });
+		const event = await save({ hasEvent: true, reactions: { '👍': 2 }, renoteCount: 1 });
+		expect(event.deliveryTargets).toEqual({});
+		await db.getRepository(MiEvent).save({ noteId: event.id, userId: owner.id, noteVisibility: 'public',
+			title: 'Picnic', start: new Date('2022-03-01') });
+		const quote = await save({ text: null, renoteId: original.id, hasPoll: true, reactions: { '👍': 2, '😆': -5 } });
+		await db.getRepository(MiPoll).save({ noteId: quote.id, userId: owner.id, noteVisibility: 'public',
+			multiple: false, choices: ['A', 'B'], votes: [1, 0] });
+		for (const mode of ['include', 'exclude'] as const) {
+			await save({ deliveryTargets: { mode, hosts: ['example.org'] }, renoteCount: 10 });
+			await save({ deliveryTargets: { mode, hosts: [] }, renoteCount: 10 });
+		}
+		await db.getRepository(MiPollVote).save({ id: id('2022-03-02'), userId: owner.id, noteId: quote.id, choice: 0 });
+		const settings = app.get<MiMeta>(DI.meta);
+		const buffering = settings.enableReactionsBuffering;
+		const blockedHosts = settings.blockedHosts;
+		const suspended = await signup({ username: 'recapsuspended' });
+		await db.getRepository(MiUser).update(suspended.id, { isSuspended: true });
+		const parent = await save({ userId: suspended.id });
+		const related = await save({ replyId: parent.id, replyUserId: suspended.id });
+		const blocked = await save({ renoteId: original.id, renoteUserId: owner.id, renoteUserHost: 'blocked.example' });
+		for (const target of [related, blocked]) {
+			await db.getRepository(MiNoteReaction).save({ id: id('2022-03-01'), userId: owner.id, noteId: target.id, reaction: '😆' });
+		}
+		try {
+			vi.setSystemTime(new Date('2022-12-10'));
+			settings.enableReactionsBuffering = true;
+			settings.blockedHosts = ['blocked.example'];
+			await app.get(ReactionsBufferingService).create(quote.id, owner.id, '👍', []);
+			const { stats } = await endpoint.exec({}, owner, null, null);
+			expect(stats.notesCount).toBe(5);
+			expect(stats.reactions).toEqual([]);
+			expect(stats.mostRenoted).toMatchObject({ id: event.id, event: { title: 'Picnic' } });
+			expect(stats.mostReacted).toMatchObject({ id: quote.id, reactionCount: 3, poll: { choices: [
+				{ text: 'A', votes: 1, isVoted: false }, { text: 'B', votes: 0, isVoted: false },
+			] } });
+			expect(stats.mostReacted.renote).toBeUndefined();
+			expect(sdkNote.isPureRenote(stats.mostReacted)).toBe(false);
+		} finally {
+			settings.blockedHosts = blockedHosts;
+			settings.enableReactionsBuffering = buffering;
+			vi.useRealTimers();
+		}
+	});
+
+	test('counts shareable activity and ranks remaining reactions by their own date', async () => {
+		const notes = db.getRepository(MiNote);
+		const channels = db.getRepository(MiChannel);
+		const reactions = db.getRepository(MiNoteReaction);
+		const channel = await channels.save({ id: id('2023-02-01'), name: 'sensitive', isSensitive: true, allowRenoteToExternal: true });
+		const restricted = await channels.save({ id: id('2023-02-01'), name: 'restricted', allowRenoteToExternal: false });
+		const save = (date: string, data: Partial<MiNote> = {}) => notes.save({
+			id: id(date), userId: owner.id, text: 'note', visibility: 'public', deliveryTargets: null, ...data,
+		});
+		const old = await save('2023-12-31T23:59:59.999Z');
+		const first = await save('2024-01-01', { tags: ['a', 'b'], reactions: { '👍': 2 } });
+		await save('2024-01-02', { replyId: old.id, tags: ['b', 'a'], visibility: 'home', renoteCount: 3 });
+		const last = await save('2024-03-01', { renoteId: old.id, renoteCount: 3 });
+		const hidden = await save('2024-01-03', { visibility: 'followers', renoteCount: 99 });
+		for (const data of [{ visibility: 'specified' }, { localOnly: true }, { channelId: channel.id }, { channelId: restricted.id }, { text: null, renoteId: first.id }] as const) {
+			await save('2024-01-03', data);
+		}
+		await reactions.save([
+			{ id: id('2024-01-01'), userId: owner.id, noteId: old.id, reaction: ':wave@a.test:' },
+			{ id: id('2024-01-02'), userId: owner.id, noteId: first.id, reaction: ':wave@b.test:' },
+			{ id: id('2024-01-03'), userId: owner.id, noteId: hidden.id, reaction: '😆' },
+			{ id: id('2023-12-31'), userId: owner.id, noteId: last.id, reaction: '❤️' },
+		]);
+		try {
+			vi.setSystemTime(new Date('2024-12-10T00:00:00Z'));
+			const { stats } = await endpoint.exec({}, owner, null, null);
+			expect(stats).toMatchObject({
+				notesCount: 3, longestStreak: 2, activeDays: 3, months: [2, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+				tag: { name: 'a', count: 2 }, mostRenoted: { id: last.id, renoteCount: 3 }, mostReacted: { id: first.id },
+				reactions: [{ name: ':wave@a.test:', count: 1 }, { name: ':wave@b.test:', count: 1 }],
+			});
+			expect(stats.mostRenoted.renote).toBeUndefined();
+			await reactions.delete({ userId: owner.id, noteId: old.id });
+			expect((await endpoint.exec({}, owner, null, null)).stats.reactions).toHaveLength(1);
+			for (const name of ['f', 'e', 'd', 'c', 'b', 'a']) {
+				const target = await save('2023-12-31');
+				await reactions.save({ id: id('2024-03-03'), userId: owner.id, noteId: target.id, reaction: ':' + name + '@example.test:' });
+			}
+			expect((await endpoint.exec({}, owner, null, null)).stats.reactions).toEqual(
+				['a', 'b', 'c', 'd', 'e'].map(name => ({ name: ':' + name + '@example.test:', count: 1 })),
+			);
+			await db.getRepository(MiUser).update(owner.id, { makeNotesFollowersOnlyBefore: Date.parse('2024-01-02') / 1000 });
+			expect((await endpoint.exec({}, owner, null, null)).stats).toMatchObject({
+				notesCount: 1, mostReacted: null, reactions: [], tag: null,
+			});
+			await db.getRepository(MiUser).update(owner.id, { makeNotesHiddenBefore: Date.parse('2024-03-01') / 1000 });
+			expect((await endpoint.exec({}, owner, null, null)).stats.notesCount).toBe(0);
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+});
