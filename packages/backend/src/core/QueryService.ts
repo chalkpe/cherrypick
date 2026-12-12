@@ -318,8 +318,8 @@ export class QueryService {
 	}
 
 	/** Apply current content visibility before searching or returning clip items. Requires the author's `user` join. */
-	public generateNoteContentVisibilityQuery(q: SelectQueryBuilder<any>, me: { id: MiUser['id'] } | null, authenticatedPublicExport = false): void {
-		if (me == null && !authenticatedPublicExport && this.meta.ugcVisibilityForVisitor === 'none') {
+	public generateNoteContentVisibilityQuery(q: SelectQueryBuilder<any>, me: { id: MiUser['id'] } | null): void {
+		if (me == null && this.meta.ugcVisibilityForVisitor === 'none') {
 			q.andWhere('1=0');
 			return;
 		}
@@ -338,7 +338,7 @@ export class QueryService {
 
 		if (me == null) {
 			q.andWhere('user.requireSigninToViewContents = FALSE').andWhere(visibleByAge).andWhere(publiclyVisible);
-			if (!authenticatedPublicExport && this.meta.ugcVisibilityForVisitor === 'local') q.andWhere('user.host IS NULL');
+			if (this.meta.ugcVisibilityForVisitor === 'local') q.andWhere('user.host IS NULL');
 			return;
 		}
 
