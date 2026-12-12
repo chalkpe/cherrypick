@@ -4,6 +4,7 @@
  */
 
 import { Inject, Injectable } from '@nestjs/common';
+import { Brackets } from 'typeorm';
 import { DI } from '@/di-symbols.js';
 import type { MiMeta, MiNote, NotesRepository } from '@/models/_.js';
 import { MiNoteReaction } from '@/models/NoteReaction.js';
@@ -73,7 +74,16 @@ export default class extends Endpoint<typeof meta, typeof paramDef> {
 				.andWhere(`jsonb_typeof(note."deliveryTargets"->'hosts') IS DISTINCT FROM 'array'`)
 				.andWhere('user.isSuspended = FALSE')
 				.andWhere('(note.channelId IS NULL OR (channel.isSensitive = FALSE AND channel.allowRenoteToExternal = TRUE))');
-			this.queryService.generateNoteContentVisibilityQuery(publicNotes, null, true);
+			// 작성자의 시간 기준 숨김·팔로워 공개 전환만 적용한다. 0 이하 설정은 현재 기준 상대값(초), 양수는 절대 시각(초)이다.
+			// 로그인 필요와 방문자 열람 제한은 로그인한 본인의 공개 집계에는 적용하지 않는다.
+			const timestamp = this.idService.timestampSql('note.id');
+			const allowsByAge = (setting: string) => new Brackets(qb => qb
+				.where(`${setting} IS NULL`)
+				.orWhere(`${timestamp} > CASE WHEN ${setting} <= 0 THEN CAST(:recapNow AS bigint) ELSE 0 END + CAST(${setting} AS bigint) * 1000`));
+			publicNotes
+				.andWhere(allowsByAge('user.makeNotesHiddenBefore'))
+				.andWhere(allowsByAge('user.makeNotesFollowersOnlyBefore'))
+				.setParameter('recapNow', now.getTime());
 			this.queryService.generateBlockedUserQueryForNotes(publicNotes, me);
 
 			const duringYear = (alias: string) => {

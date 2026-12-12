@@ -317,8 +317,8 @@ export class QueryService {
 	}
 
 	/** Apply current content visibility before searching or returning clip items. Requires the author's `user` join. */
-	public generateNoteContentVisibilityQuery(q: SelectQueryBuilder<any>, me: { id: MiUser['id'] } | null, authenticatedPublicExport = false): void {
-		if (me == null && !authenticatedPublicExport && this.meta.ugcVisibilityForVisitor === 'none') {
+	public generateNoteContentVisibilityQuery(q: SelectQueryBuilder<any>, me: { id: MiUser['id'] } | null): void {
+		if (me == null && this.meta.ugcVisibilityForVisitor === 'none') {
 			q.andWhere('1=0');
 			return;
 		}
@@ -336,10 +336,8 @@ export class QueryService {
 		q.setParameter('noteVisibilityNow', Date.now());
 
 		if (me == null) {
-			// 로그인 필요 설정은 공개 범위를 바꾸지 않으므로 로그인한 본인의 공개 집계에는 적용하지 않는다.
-			if (!authenticatedPublicExport) q.andWhere('user.requireSigninToViewContents = FALSE');
-			q.andWhere(visibleByAge).andWhere(publiclyVisible);
-			if (!authenticatedPublicExport && this.meta.ugcVisibilityForVisitor === 'local') q.andWhere('user.host IS NULL');
+			q.andWhere('user.requireSigninToViewContents = FALSE').andWhere(visibleByAge).andWhere(publiclyVisible);
+			if (this.meta.ugcVisibilityForVisitor === 'local') q.andWhere('user.host IS NULL');
 			return;
 		}
 
