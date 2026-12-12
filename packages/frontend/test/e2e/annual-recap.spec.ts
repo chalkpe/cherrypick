@@ -6,16 +6,14 @@
 import { createHash } from 'node:crypto';
 import { expect, test } from './fixtures.js';
 import { api, registerUser } from './shared.js';
+import type { Page } from 'playwright';
 
 test.use({ serviceWorkers: 'block' });
 
-test('shares the preview PNG with its caption and preserves the existing draft', async ({ page, baseURL }) => {
-	const user = await registerUser(baseURL!, 'recap' + Date.now(), 'recap-test');
-	await api(baseURL!, 'i/registry/set', { i: user.token, scope: ['client', 'base'], key: 'accountSetupWizard', value: -1 });
-	const account = { ...await api(baseURL!, 'i', { i: user.token }), token: user.token };
-	const createNote = async (text: string) => (await api(baseURL!, 'notes/create', { i: user.token, text })).createdNote;
-	const renoted = { ...await createNote('garden '.repeat(90)), renoteCount: 17 };
-	const reacted = { ...await createNote('flowers'), cw: 'Garden warning', reactions: { '👍': 23 }, reactionCount: 23 };
+async function signInAsNewUser(page: Page, baseURL: string) {
+	const user = await registerUser(baseURL, 'recap' + Date.now(), 'recap-test');
+	await api(baseURL, 'i/registry/set', { i: user.token, scope: ['client', 'base'], key: 'accountSetupWizard', value: -1 });
+	const account = { ...await api(baseURL, 'i', { i: user.token }), token: user.token };
 	const draft = JSON.stringify({ ['note:' + user.id]: { updatedAt: Date.now(), data: { text: 'Saved draft', files: [] } } });
 	await page.addInitScript(({ account, draft }) => {
 		localStorage.setItem('account', JSON.stringify(account));
@@ -23,6 +21,13 @@ test('shares the preview PNG with its caption and preserves the existing draft',
 		localStorage.setItem('drafts', draft);
 		localStorage.setItem('lang', 'en-US');
 	}, { account, draft });
+	return { user, draft };
+}
+
+async function stubRecapWithStats(page: Page, baseURL: string, token: string) {
+	const createNote = async (text: string) => (await api(baseURL, 'notes/create', { i: token, text })).createdNote;
+	const renoted = { ...await createNote('garden '.repeat(90)), renoteCount: 17 };
+	const reacted = { ...await createNote('flowers'), cw: 'Garden warning', reactions: { '👍': 23 }, reactionCount: 23 };
 	// The UI can be exercised throughout the year. The endpoint tests exercise the server clock.
 	await page.route('**/api/i/annual-recap', route => route.fulfill({ json: {
 		asOf: '2024-12-10T00:00:00Z', available: true,
@@ -31,6 +36,14 @@ test('shares the preview PNG with its caption and preserves the existing draft',
 			mostRenoted: renoted, mostReacted: reacted, tag: { name: 'garden', count: 2 }, reactions: [{ name: '👍', count: 1 }, { name: ':' + 'garden'.repeat(28) + '@invalid.test:', count: 1 }],
 		},
 	} }));
+	return { renoted };
+}
+
+test('shares the preview PNG with its caption and preserves the existing draft', async ({ page, baseURL }) => {
+	// Two real captures (the first preview and the one after going back) took 11s and 19s on CI.
+	test.setTimeout(90_000);
+	const { user, draft } = await signInAsNewUser(page, baseURL!);
+	const { renoted } = await stubRecapWithStats(page, baseURL!, user.token);
 	await page.goto('/settings');
 	const link = page.getByRole('link', { name: 'My year in review' });
 	await expect(link).toBeVisible();
@@ -40,36 +53,6 @@ test('shares the preview PNG with its caption and preserves the existing draft',
 	await expect(preview).toBeVisible({ timeout: 30000 });
 	expect(await preview.evaluate(el => (el as HTMLImageElement).naturalWidth)).toBe(1080);
 	await page.setViewportSize({ width: 1280, height: 900 });
-	// Reproduce WebKit painting a complete, shorter card at the top of the canvas.
-	await page.addInitScript(() => {
-		CanvasRenderingContext2D.prototype.drawImage = new Proxy(CanvasRenderingContext2D.prototype.drawImage, {
-			apply(draw, ctx, args) {
-				const [image] = args;
-				if (ctx.canvas.width === 1080 && args.length === 5 && image instanceof HTMLImageElement && image.src.startsWith('data:image/svg+xml')) {
-					args[4] -= 199;
-				}
-				return Reflect.apply(draw, ctx, args);
-			},
-		});
-	});
-	await page.goto('/settings/annual-recap');
-	await expect(preview).toBeVisible({ timeout: 30000 });
-	const { bottomPixels, themePixel } = await preview.evaluate(el => {
-		const image = el as HTMLImageElement;
-		const canvas = document.createElement('canvas');
-		canvas.width = 1;
-		canvas.height = 8;
-		const ctx = canvas.getContext('2d')!;
-		ctx.drawImage(image, 10, image.naturalHeight - 8, 1, 8, 0, 0, 1, 8);
-		const bottomPixels = [...ctx.getImageData(0, 0, 1, 8).data];
-		ctx.clearRect(0, 0, 1, 1);
-		ctx.fillStyle = getComputedStyle(document.documentElement).backgroundColor;
-		ctx.fillRect(0, 0, 1, 1);
-		return { bottomPixels, themePixel: [...ctx.getImageData(0, 0, 1, 1).data] };
-	});
-	expect(bottomPixels.slice(0, 4)).toEqual(themePixel);
-	expect(bottomPixels[3]).toBeGreaterThan(0);
-	expect(bottomPixels[31]).toBeGreaterThan(0);
 	const firstUrl = await preview.getAttribute('src');
 	await expect(preview).toHaveAttribute('alt', /Garden warning flowers/);
 	const save = page.getByRole('link', { name: 'Save image' });
@@ -114,7 +97,50 @@ test('shares the preview PNG with its caption and preserves the existing draft',
 	await page.keyboard.type('My year in review');
 	await expect(page.getByTestId('post-form-text')).toHaveValue('#연말결산2024\nMy year in review');
 	expect(await page.evaluate(() => localStorage.getItem('drafts'))).toBe(draft);
+});
 
+test('fills the bottom of the canvas when a card is painted short', async ({ page, baseURL }) => {
+	const { user } = await signInAsNewUser(page, baseURL!);
+	await stubRecapWithStats(page, baseURL!, user.token);
+	await page.setViewportSize({ width: 1280, height: 900 });
+	// Reproduce WebKit painting a complete, shorter card at the top of the canvas.
+	await page.addInitScript(() => {
+		CanvasRenderingContext2D.prototype.drawImage = new Proxy(CanvasRenderingContext2D.prototype.drawImage, {
+			apply(draw, ctx, args) {
+				const [image] = args;
+				if (ctx.canvas.width === 1080 && args.length === 5 && image instanceof HTMLImageElement && image.src.startsWith('data:image/svg+xml')) {
+					args[4] -= 199;
+				}
+				return Reflect.apply(draw, ctx, args);
+			},
+		});
+	});
+	await page.goto('/settings/annual-recap');
+	const preview = page.locator('img[src^="blob:"]');
+	await expect(preview).toBeVisible({ timeout: 30000 });
+	const { bottomPixels, themePixel } = await preview.evaluate(el => {
+		const image = el as HTMLImageElement;
+		const canvas = document.createElement('canvas');
+		canvas.width = 1;
+		canvas.height = 8;
+		const ctx = canvas.getContext('2d')!;
+		ctx.drawImage(image, 10, image.naturalHeight - 8, 1, 8, 0, 0, 1, 8);
+		const bottomPixels = [...ctx.getImageData(0, 0, 1, 8).data];
+		ctx.clearRect(0, 0, 1, 1);
+		ctx.fillStyle = getComputedStyle(document.documentElement).backgroundColor;
+		ctx.fillRect(0, 0, 1, 1);
+		return { bottomPixels, themePixel: [...ctx.getImageData(0, 0, 1, 1).data] };
+	});
+	expect(bottomPixels.slice(0, 4)).toEqual(themePixel);
+	expect(bottomPixels[3]).toBeGreaterThan(0);
+	expect(bottomPixels[31]).toBeGreaterThan(0);
+});
+
+test('closes the entry points outside the recap season', async ({ page, baseURL }) => {
+	await signInAsNewUser(page, baseURL!);
+	const link = page.getByRole('link', { name: 'My year in review' });
+	const preview = page.locator('img[src^="blob:"]');
+	const save = page.getByRole('link', { name: 'Save image' });
 	await page.route('**/api/i/annual-recap', route => route.fulfill({ json: {
 		available: false, asOf: '2025-01-01T00:00:00Z', stats: null,
 	} }));
