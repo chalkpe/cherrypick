@@ -21,7 +21,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 	<div v-if="stats && hasActivity && !image" :class="$style.stage" inert aria-hidden="true">
 		<div ref="card" :class="$style.card">
 			<header :class="$style.cover">
-				<div><b>CherryPick</b><h1>{{ labels.title }}</h1><span>{{ account }}</span></div>
+				<div><h1>{{ labels.title }}</h1><span>{{ account }}</span></div>
 				<strong>{{ year }}</strong>
 			</header>
 			<section v-for="item in featured" :key="item.note.id">
@@ -234,6 +234,7 @@ async function renderRecap(cached?: entities.IAnnualRecapResponse) {
 async function share() {
 	if (!blob || sharing.value) return;
 	const current = generation;
+	const initialText = `#연말결산${year.value}`;
 	sharing.value = true;
 	try {
 		upload = uploadFile(blob, {
@@ -241,7 +242,7 @@ async function share() {
 			caption: caption.value,
 		});
 		const file = await upload.filePromise.catch(() => null);
-		if (file && current === generation) await os.post({ initialFiles: [file], instant: true });
+		if (file && current === generation) await os.post({ initialText, initialFiles: [file], instant: true });
 	} finally {
 		if (current === generation) {
 			upload = undefined;

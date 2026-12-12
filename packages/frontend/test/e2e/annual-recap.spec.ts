@@ -109,7 +109,7 @@ test('shares the preview PNG with its caption and preserves the existing draft',
 	expect(file.comment).toMatch(/Most renoted note[^\n]*?17.*Most reacted note[^\n]*?23/);
 	expect(file.comment.length).toBeLessThanOrEqual(512);
 	await expect(page.locator(`[data-id="${file.id}"]`)).toBeVisible();
-	await expect(page.getByTestId('post-form-text')).toHaveValue('');
+	await expect(page.getByTestId('post-form-text')).toHaveValue('#연말결산2024');
 	expect(await page.evaluate(() => localStorage.getItem('drafts'))).toBe(draft);
 
 	await page.route('**/api/i/annual-recap', route => route.fulfill({ json: {
