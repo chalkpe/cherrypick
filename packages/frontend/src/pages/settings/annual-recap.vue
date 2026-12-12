@@ -4,7 +4,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<div class="_gaps">
+<div ref="root" class="_gaps">
 	<h1 :class="$style.heading"><i class="ti ti-gift"></i> {{ labels.title }}</h1>
 	<MkLoading v-if="busy"/>
 	<MkButton v-if="failed" @click="load">{{ i18n.ts.retry }}</MkButton>
@@ -57,7 +57,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { computed, nextTick, onActivated, onBeforeUnmount, onDeactivated, onMounted, provide, ref, shallowRef, useTemplateRef, watch } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, provide, ref, shallowRef, useTemplateRef, watch } from 'vue';
 import type { entities } from 'cherrypick-js';
 import { host, lang } from '@@/js/config.js';
 import { DI } from '@/di.js';
@@ -122,6 +122,7 @@ const caption = computed(() => {
 	const text = [...highlights, description.value].join('\n').replace(/\s+/g, ' ').trim();
 	return text.length <= 512 ? text : text.slice(0, 511).replace(/[\uD800-\uDBFF]$/u, '') + '…';
 });
+const root = useTemplateRef('root');
 const card = useTemplateRef('card');
 const tag = useTemplateRef('tag');
 const image = ref('');
@@ -223,7 +224,8 @@ async function renderRecap(cached?: entities.IAnnualRecapResponse) {
 		blob = captured;
 		image.value = URL.createObjectURL(blob);
 	} catch (err) {
-		if (current !== generation) return;
+		// The page may be detached before the resize observer reports it.
+		if (current !== generation || !root.value?.isConnected) return;
 		failed.value = true;
 		os.alert({ type: 'error', title: i18n.ts.somethingHappened, text: err instanceof Error ? err.message : undefined });
 	} finally {
@@ -261,10 +263,14 @@ watch(() => active.value && router.currentRef.value.child?.route.name === 'annua
 	});
 	void load();
 }, { flush: 'sync' });
-onMounted(() => { active.value = true; });
-onActivated(() => { active.value = true; });
-onDeactivated(() => { active.value = false; });
-onBeforeUnmount(() => { active.value = false; });
+// A cached page does not reliably receive deactivated hooks and can follow the router
+// while detached, where the card cannot be captured. Render only while it is on screen.
+const observer = new ResizeObserver(() => { active.value = !!root.value?.clientWidth; });
+onMounted(() => { observer.observe(root.value!); });
+onBeforeUnmount(() => {
+	observer.disconnect();
+	active.value = false;
+});
 definePage(() => ({ title: labels.title, icon: 'ti ti-gift' }));
 </script>
 
