@@ -5,6 +5,7 @@
 
 import { Inject, Injectable } from '@nestjs/common';
 import { MeilisearchApiError } from 'meilisearch';
+import { DataSource, type SelectQueryBuilder } from 'typeorm';
 import { DI } from '@/di-symbols.js';
 import { type Config, FulltextSearchProvider } from '@/config.js';
 import { bindThis } from '@/decorators.js';
@@ -111,6 +112,9 @@ export class SearchService {
 
 		@Inject(DI.meilisearch)
 		private meilisearch: Meilisearch | null,
+
+		@Inject(DI.db)
+		private db: DataSource,
 
 		@Inject(DI.notesRepository)
 		private notesRepository: NotesRepository,
@@ -311,14 +315,14 @@ export class SearchService {
 		query.limit(pagination.limit);
 
 		if (!selectsIdsFirst) {
-			return await query.getMany();
+			return await this.getManyWithoutJit(query);
 		}
 
 		// 모든 조건과 LIMIT을 적용해 ID만 고른 뒤, 고른 노트의 내용을 읽는다.
 		// 선별과 읽기가 같은 시점의 데이터를 보도록 한 문장으로 실행한다.
 		query.select('note.id');
 
-		return await this.notesRepository.createQueryBuilder('note')
+		return await this.getManyWithoutJit(this.notesRepository.createQueryBuilder('note')
 			.innerJoinAndSelect('note.user', 'user')
 			.leftJoinAndSelect('note.reply', 'reply')
 			.leftJoinAndSelect('note.renote', 'renote')
@@ -326,8 +330,28 @@ export class SearchService {
 			.leftJoinAndSelect('renote.user', 'renoteUser')
 			.where(`note.id IN (${query.getQuery()})`)
 			.setParameters(query.getParameters())
-			.orderBy('note.id', order)
-			.getMany();
+			.orderBy('note.id', order));
+	}
+
+	// 드문 검색어는 JIT 컴파일이 실제 조회보다 오래 걸려 제한 시간을 넘기므로, 이 쿼리에서만 JIT를 끈다.
+	// SET LOCAL은 트랜잭션이 끝나면 풀려서 다른 요청의 연결로 설정이 새지 않는다. 읽기용 연결을 그대로 쓴다.
+	private async getManyWithoutJit(query: SelectQueryBuilder<MiNote>): Promise<MiNote[]> {
+		const runner = this.db.createQueryRunner(this.db.defaultReplicationModeForReads());
+		try {
+			await runner.startTransaction();
+			await runner.query('SET LOCAL jit = off');
+			const notes = await query.setQueryRunner(runner).getMany();
+			await runner.commitTransaction();
+			return notes;
+		} catch (error) {
+			if (runner.isTransactionActive) {
+				// 롤백 실패(연결 끊김 등)로 원래 오류가 가려지지 않게 한다. 끊긴 연결은 TypeORM이 풀에서 버린다.
+				await runner.rollbackTransaction().catch(() => {});
+			}
+			throw error;
+		} finally {
+			await runner.release();
+		}
 	}
 
 	@bindThis
