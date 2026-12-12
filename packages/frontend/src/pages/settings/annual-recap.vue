@@ -234,7 +234,7 @@ async function renderRecap(cached?: entities.IAnnualRecapResponse) {
 async function share() {
 	if (!blob || sharing.value) return;
 	const current = generation;
-	const initialText = `#연말결산${year.value}`;
+	const initialText = `#연말결산${year.value}\n`;
 	sharing.value = true;
 	try {
 		upload = uploadFile(blob, {
