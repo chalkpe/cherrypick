@@ -47,18 +47,37 @@ function renderDrive(select: 'file' | null = null): RenderResult {
 	});
 }
 
+async function openEditModeSwitch(drive: RenderResult): Promise<MenuSwitch> {
+	await fireEvent.click(drive.getByRole('button'));
+	const edit = vi.mocked(popupMenu).mock.lastCall?.[0].find((item): item is MenuSwitch => item != null && 'type' in item && item.type === 'switch');
+	if (!edit) throw new Error('Edit switch is missing');
+	return edit;
+}
+
 afterEach(() => {
 	cleanup();
 	vi.restoreAllMocks();
 	vi.clearAllMocks();
 });
 
-test('Exiting Drive edit mode clears the selection before moving files from another folder', async () => {
+test('Exiting Drive edit mode clears the selection', async () => {
 	const drive = renderDrive();
-	const menuButton = drive.getByRole('button');
-	await fireEvent.click(menuButton);
-	const edit = vi.mocked(popupMenu).mock.lastCall?.[0].find((item): item is MenuSwitch => item != null && 'type' in item && item.type === 'switch');
-	if (!edit) throw new Error('Edit switch is missing');
+	const edit = await openEditModeSwitch(drive);
+
+	edit.ref.value = true;
+	await fireEvent.click(await drive.findByText(rootFile.name));
+	expect(drive.getByRole('status').textContent).toBe(i18n.tsx._driveDeletion.selectedCount({ count: 1 }));
+
+	edit.ref.value = false;
+	await waitFor(() => expect(drive.queryByRole('status')).toBeNull());
+	edit.ref.value = true;
+
+	await waitFor(() => expect(drive.getByRole('status').textContent).toBe(i18n.tsx._driveDeletion.selectedCount({ count: 0 })));
+});
+
+test('Drive edit mode moves only the files selected in the current folder', async () => {
+	const drive = renderDrive();
+	const edit = await openEditModeSwitch(drive);
 
 	edit.ref.value = true;
 	await fireEvent.click(await drive.findByText(rootFile.name));
