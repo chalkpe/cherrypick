@@ -47,7 +47,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 			</span>
 			<span v-if="note.channel" style="margin-right: 0.5em;"><i v-tooltip="note.channel.name" class="ti ti-device-tv"></i></span>
 			<div v-if="mock">
-				<MkTime :time="note.createdAt" colored/>
+				<time v-if="recap" :datetime="note.createdAt">{{ new Date(note.createdAt).toLocaleDateString(lang) }}</time>
+				<MkTime v-else :time="note.createdAt" colored/>
 			</div>
 			<MkA v-else :class="$style.time" :to="notePage(note)">
 				<MkTime :time="note.createdAt" :mode="prefer.s.enableAbsoluteTime ? 'absolute' : 'relative'" colored/>
@@ -61,6 +62,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 <script lang="ts" setup>
 import { inject } from 'vue';
 import * as Misskey from 'cherrypick-js';
+import { lang } from '@@/js/config.js';
 import { i18n } from '@/i18n.js';
 import { notePage } from '@@/js/note.js';
 import { userPage } from '@@/js/user.js';
@@ -78,6 +80,7 @@ const props = defineProps<{
 	} | null;
 }>();
 
+const recap = inject(DI.annualRecapCapture, false);
 const mock = inject(DI.mock, false);
 
 const showTicker = (prefer.s.instanceTicker === 'always') || (prefer.s.instanceTicker === 'remote' && props.note.user.instance);
