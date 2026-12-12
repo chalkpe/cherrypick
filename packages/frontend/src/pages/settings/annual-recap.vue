@@ -35,8 +35,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 				</div>
 				<div :class="$style.chart">
 					<div v-for="(count, index) in stats.months" :key="index">
-						<small v-if="count && index === peak">{{ count }}</small>
-						<i :class="{ [$style.peak]: index === peak }" :style="{ height: (count / maxMonth * 55) + 'px' }"></i>
+						<small>{{ count && index === peak ? count : '' }}</small>
+						<div :class="$style.barArea">
+							<i :class="{ [$style.peak]: index === peak }" :style="{ height: (count / maxMonth * 55) + 'px' }"></i>
+						</div>
 						<small>{{ index + 1 }}</small>
 					</div>
 				</div>
@@ -287,8 +289,10 @@ definePage(() => ({ title: labels.title, icon: 'ti ti-gift' }));
 .metrics, .chart, .bottom { display: flex; gap: 12px; }
 .metrics > div { flex: 1; }
 .metrics b { display: block; font-size: 36px; line-height: 1.2; }
-.chart { margin-top: 15px; height: 91px; align-items: end; gap: 4px; text-align: center; }
-.chart > div { flex: 1; min-width: 0; }
+.chart { margin-top: 15px; height: 91px; gap: 4px; text-align: center; }
+.chart > div { flex: 1; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: 18px 55px 18px; }
+.chart small { line-height: 18px; white-space: nowrap; }
+.barArea { display: flex; flex-direction: column; justify-content: flex-end; }
 .chart i { display: block; border-radius: 4px 4px 0 0; background: var(--MI_THEME-fg); opacity: 0.55; }
 .chart .peak { background: var(--MI_THEME-accent); opacity: 1; }
 .bottom > section { flex: 45 1 0; }
