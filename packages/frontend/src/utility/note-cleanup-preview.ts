@@ -24,6 +24,7 @@ export class CleanupPreviewPaginator implements IPaginator<Misskey.entities.Note
 	public canFetchNewer = ref(false);
 	public canSearch = false;
 	public error = ref(false);
+	public fetchOlderFailed = ref(false);
 	public computedParams = null;
 	public initialId: string | null = null;
 	public initialDate: number | null = null;

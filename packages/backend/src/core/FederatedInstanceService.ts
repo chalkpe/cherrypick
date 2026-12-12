@@ -5,19 +5,24 @@
 
 import { Inject, Injectable, OnApplicationShutdown } from '@nestjs/common';
 import * as Redis from 'ioredis';
+import { DataSource } from 'typeorm';
 import type { InstancesRepository } from '@/models/_.js';
-import type { MiInstance } from '@/models/Instance.js';
+import { MiInstance } from '@/models/Instance.js';
 import { MemoryKVCache, RedisKVCache } from '@/misc/cache.js';
 import { IdService } from '@/core/IdService.js';
 import { DI } from '@/di-symbols.js';
 import { UtilityService } from '@/core/UtilityService.js';
 import { bindThis } from '@/decorators.js';
+import { isDuplicateKeyValueError } from '@/misc/is-duplicate-key-value-error.js';
 
 @Injectable()
 export class FederatedInstanceService implements OnApplicationShutdown {
 	public federatedInstanceCache: RedisKVCache<MiInstance | null>;
 
 	constructor(
+		@Inject(DI.db)
+		private db: DataSource,
+
 		@Inject(DI.redis)
 		private redisClient: Redis.Redis,
 
@@ -56,11 +61,26 @@ export class FederatedInstanceService implements OnApplicationShutdown {
 		const index = await this.instancesRepository.findOneBy({ host });
 
 		if (index == null) {
-			const i = await this.instancesRepository.insertOne({
-				id: this.idService.gen(),
-				host,
-				firstRetrievedAt: new Date(),
-			});
+			let i: MiInstance;
+			try {
+				i = await this.instancesRepository.insertOne({
+					id: this.idService.gen(),
+					host,
+					firstRetrievedAt: new Date(),
+				});
+			} catch (err) {
+				if (!isDuplicateKeyValueError(err)) throw err;
+
+				// 다른 작업이 같은 호스트를 먼저 등록했다. 복제 DB에 아직 없을 수 있으므로 마스터에서 읽는다.
+				const runner = this.db.createQueryRunner('master');
+				try {
+					const winner = await runner.manager.getRepository(MiInstance).findOneBy({ host });
+					if (winner == null) throw err;
+					i = winner;
+				} finally {
+					await runner.release();
+				}
+			}
 
 			this.federatedInstanceCache.set(host, i);
 			return i;

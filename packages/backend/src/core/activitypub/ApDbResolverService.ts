@@ -151,7 +151,7 @@ export class ApDbResolverService {
 
 		return {
 			user,
-			key,
+			key: key ?? null,
 		};
 	}
 

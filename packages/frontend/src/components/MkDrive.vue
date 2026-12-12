@@ -107,10 +107,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 							v-for="file in item.items" :key="file.id"
 							:data-scroll-anchor="file.id"
 							:file="file"
-							:folder="folder"
 							:readOnly="readOnly"
 							:isSelected="selectedFiles.some(x => x.id === file.id)"
 							:isDisabled="excludeSensitive && file.isSensitive"
+							:moveSelectedFiles="isEditMode ? moveFilesBulk : undefined"
 							@click="onFileClick($event, file)"
 							@dragstart="onFileDragstart(file, $event)"
 							@dragend="isDragSource = false"
@@ -132,10 +132,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 					v-for="file in filesPaginator.items.value" :key="file.id"
 					:data-scroll-anchor="file.id"
 					:file="file"
-					:folder="folder"
 					:readOnly="readOnly"
 					:isSelected="selectedFiles.some(x => x.id === file.id)"
 					:isDisabled="excludeSensitive && file.isSensitive"
+					:moveSelectedFiles="isEditMode ? moveFilesBulk : undefined"
 					@click="onFileClick($event, file)"
 					@dragstart="onFileDragstart(file, $event)"
 					@dragend="isDragSource = false"
@@ -240,6 +240,10 @@ const bulkBusy = ref(false);
 const selectedFiles = ref<Misskey.entities.DriveFile[]>([]);
 const selectedFolders = ref<Misskey.entities.DriveFolder[]>([]);
 const isRootSelected = ref(false);
+
+watch(isEditMode, (editing) => {
+	if (!editing) selectedFiles.value = [];
+});
 
 watch(selectedFiles, () => {
 	emit('changeSelectedFiles', selectedFiles.value);
@@ -467,6 +471,12 @@ function onFileCreated(file: Misskey.entities.DriveFile, local = false) {
 }
 
 function onFilesUpdated(files: Misskey.entities.DriveFile[]) {
+	// 다른 폴더로 옮겨진 파일은 선택에서 뺀다.
+	const isMoved = (selected: Misskey.entities.DriveFile) => files.some(f => f.id === selected.id && f.folderId !== selected.folderId);
+	if (selectedFiles.value.some(isMoved)) {
+		selectedFiles.value = selectedFiles.value.filter(x => !isMoved(x));
+	}
+
 	for (const file of files) {
 		const present = filesPaginator.items.value.some(item => item.id === file.id);
 		const belongs = file.folderId === (folder.value?.id ?? null) && (!props.type || (props.type.endsWith('/*') ? file.type.startsWith(props.type.slice(0, -1)) : file.type === props.type));
@@ -741,7 +751,7 @@ function onFileClick(ev: PointerEvent, file: Misskey.entities.DriveFile) {
 			}
 		}
 	} else {
-		os.popupMenu(getDriveFileMenu(file, folder.value), (ev.currentTarget ?? ev.target ?? undefined) as HTMLElement | undefined);
+		os.popupMenu(getDriveFileMenu(file), (ev.currentTarget ?? ev.target ?? undefined) as HTMLElement | undefined);
 	}
 }
 

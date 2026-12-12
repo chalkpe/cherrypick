@@ -49,7 +49,7 @@ describe('focusTrap', () => {
 
 	test('keeps the page usable outside the boundary', () => {
 		const { nav, page, stage, sheet, popupHost } = setup();
-		const trap = focusTrap(sheet, false, page);
+		const trap = focusTrap(sheet, { boundary: page });
 		expect(stage.inert).toBe(true);
 		expect(nav.inert).toBe(false);
 		expect(popupHost.inert).toBe(false);
@@ -59,7 +59,7 @@ describe('focusTrap', () => {
 
 	test.each([true, false])('leaves nothing inert when the sheet closes under an open popup (boundary: %s)', (bounded) => {
 		const { page, stage, sheet, popupHost } = setup();
-		const sheetTrap = focusTrap(sheet, true, bounded ? page : null);
+		const sheetTrap = focusTrap(sheet, { hasInteractionWithOtherFocusTrappedEls: true, boundary: bounded ? page : null });
 		const popup = el(popupHost, 2000000);
 		const popupTrap = focusTrap(popup);
 		// ポップアップが開いているあいだは、ポップアップの外はすべて触れない
@@ -77,7 +77,7 @@ describe('focusTrap', () => {
 
 	test('re-applies the lower trap after the popup above it closes', () => {
 		const { nav, page, stage, sheet, popupHost } = setup();
-		const sheetTrap = focusTrap(sheet, true, page);
+		const sheetTrap = focusTrap(sheet, { hasInteractionWithOtherFocusTrappedEls: true, boundary: page });
 		const popup = el(popupHost, 2000000);
 		const popupTrap = focusTrap(popup);
 		popupTrap.release();

@@ -145,8 +145,8 @@ type NoteStreamEventTypes = {
 		userId: MiNote['userId'];
 		visibility: MiNote['visibility'];
 		visibleUserIds: MiNote['visibleUserIds'];
-		mentions?: MiNote['mentions'];
-		replyUserId?: MiNote['replyUserId'];
+		mentions: MiNote['mentions'];
+		replyUserId: MiNote['replyUserId'];
 		body: NoteEventTypes[key];
 	};
 };

@@ -214,7 +214,7 @@ test('re-reads unread markers after the stream reconnects on the narrow channel 
 	mocks.reconnect();
 
 	await waitFor(() => expect(second.querySelector('.itemIndicator')).not.toBeNull());
-	expect(second.querySelector('.itemIndicator')!.classList.contains('_blink')).toBe(true);
+	expect(second.querySelector('.itemIndicator')!.classList.contains('_blinkingIndicator')).toBe(true);
 });
 
 test('clears unread markers after the stream reconnects when another device read them', async () => {
@@ -224,7 +224,7 @@ test('clears unread markers after the stream reconnects when another device read
 	renderChannels({ roomId: 'r' });
 	const second = await screen.findByRole('link', { name: 'Second' });
 	await waitFor(() => expect(second.querySelector('.itemIndicator')).not.toBeNull());
-	expect(second.querySelector('.itemIndicator')!.classList.contains('_blink')).toBe(true);
+	expect(second.querySelector('.itemIndicator')!.classList.contains('_blinkingIndicator')).toBe(true);
 
 	// 끊긴 동안 다른 기기에서 읽었다.
 	unreadChannelIds = [];
@@ -249,7 +249,7 @@ test('re-reads unread markers after the stream reconnects in the wide rail', asy
 	mocks.reconnect();
 
 	await waitFor(() => expect(second.querySelector('.itemIndicator')).not.toBeNull());
-	expect(second.querySelector('.itemIndicator')!.classList.contains('_blink')).toBe(true);
+	expect(second.querySelector('.itemIndicator')!.classList.contains('_blinkingIndicator')).toBe(true);
 });
 
 test('re-reads the list and unread markers after the stream reconnects when the subscribed channel was deleted', async () => {
@@ -270,7 +270,7 @@ test('re-reads the list and unread markers after the stream reconnects when the 
 	mocks.reconnect();
 
 	await waitFor(() => expect(screen.queryByRole('link', { name: 'First' })).toBeNull());
-	await waitFor(() => expect(screen.getByRole('link', { name: 'Second' }).querySelector('.itemIndicator')?.classList.contains('_blink')).toBe(true));
+	await waitFor(() => expect(screen.getByRole('link', { name: 'Second' }).querySelector('.itemIndicator')?.classList.contains('_blinkingIndicator')).toBe(true));
 	// 재연결 한 번에 다시 읽기는 한 번이고, 구독 대상은 남은 채널로 다시 고른다.
 	expect(mocks.api.mock.calls.filter(([endpoint]) => endpoint === 'chat/rooms/unread')).toHaveLength(2);
 	const live = mocks.connections.filter(connection => !connection.disposed && connection.channel === 'chatRoom');
@@ -296,7 +296,7 @@ test('re-reads the rail list and unread markers after the stream reconnects when
 	mocks.reconnect();
 
 	await waitFor(() => expect(screen.queryByRole('link', { name: 'First' })).toBeNull());
-	await waitFor(() => expect(screen.getByRole('link', { name: 'Second' }).querySelector('.itemIndicator')?.classList.contains('_blink')).toBe(true));
+	await waitFor(() => expect(screen.getByRole('link', { name: 'Second' }).querySelector('.itemIndicator')?.classList.contains('_blinkingIndicator')).toBe(true));
 	expect(mocks.api.mock.calls.filter(([endpoint]) => endpoint === 'chat/rooms/unread')).toHaveLength(2);
 	const live = mocks.connections.filter(connection => !connection.disposed && connection.channel === 'chatRoom');
 	expect(live.at(-1)?.params).toEqual({ roomId: 'r', channelId: 'c2' });
@@ -408,7 +408,7 @@ test('re-reads the list when returning to the front in the stacking router', asy
 	expect(mocks.api.mock.calls.length).toBe(callsAway);
 
 	mocks.navigate('r');
-	await waitFor(() => expect(second.querySelector('.itemIndicator')?.classList.contains('_blink')).toBe(true));
+	await waitFor(() => expect(second.querySelector('.itemIndicator')?.classList.contains('_blinkingIndicator')).toBe(true));
 });
 
 test('discards a reconnect error response that arrives after leaving the screen in the stacking router', async () => {
@@ -475,7 +475,7 @@ test('re-reads on reconnect while the list is the frontmost screen in the stacki
 	notificationChannelIds = ['c2'];
 	mocks.reconnect();
 
-	await waitFor(() => expect(second.querySelector('.itemIndicator')?.classList.contains('_blink')).toBe(true));
+	await waitFor(() => expect(second.querySelector('.itemIndicator')?.classList.contains('_blinkingIndicator')).toBe(true));
 	expect(mocks.api.mock.calls.filter(([endpoint]) => endpoint === 'chat/rooms/unread')).toHaveLength(2);
 });
 
@@ -702,10 +702,10 @@ test('blinks unread dots only for notification targets in the member rail', asyn
 	renderChannels({ roomId: 'r', channelId: 'c1' });
 	const first = await screen.findByRole('link', { name: 'First' });
 	await waitFor(() => expect(first.querySelector('.itemIndicator')).not.toBeNull());
-	expect(first.querySelector('.itemIndicator')!.classList.contains('_blink')).toBe(true);
+	expect(first.querySelector('.itemIndicator')!.classList.contains('_blinkingIndicator')).toBe(true);
 	const second = screen.getByRole('link', { name: 'Second' });
 	await waitFor(() => expect(second.querySelector('.itemIndicator')).not.toBeNull());
-	expect(second.querySelector('.itemIndicator')!.classList.contains('_blink')).toBe(false);
+	expect(second.querySelector('.itemIndicator')!.classList.contains('_blinkingIndicator')).toBe(false);
 });
 
 test('keeps mention-only unread dots static and marks the current channel in the drag rail', async () => {
@@ -715,7 +715,7 @@ test('keeps mention-only unread dots static and marks the current channel in the
 	const first = await screen.findByRole('link', { name: 'First' });
 	const second = screen.getByRole('link', { name: 'Second' });
 	await waitFor(() => expect(second.querySelector('.itemIndicator')).not.toBeNull());
-	expect(second.querySelector('.itemIndicator')!.classList.contains('_blink')).toBe(false);
+	expect(second.querySelector('.itemIndicator')!.classList.contains('_blinkingIndicator')).toBe(false);
 	expect(first.getAttribute('aria-current')).toBe('page');
 	expect(second.getAttribute('aria-current')).toBeNull();
 });
@@ -734,29 +734,29 @@ test('shows static unread dots for mention-only channels in the narrow grid', as
 	renderChannels({ roomId: 'r' });
 	const second = await screen.findByRole('link', { name: 'Second' });
 	await waitFor(() => expect(second.querySelector('.itemIndicator')).not.toBeNull());
-	expect(second.querySelector('.itemIndicator')!.classList.contains('_blink')).toBe(false);
+	expect(second.querySelector('.itemIndicator')!.classList.contains('_blinkingIndicator')).toBe(false);
 });
 
 test('super menu blinks indicated items by default and leaves aria-current unset', () => {
 	render(MkSuperMenu, { props: { def: [{ items: [{ id: 'a', to: '/a', icon: 'ti ti-hash', text: 'A', indicated: true }] }] }, global: { stubs } });
 	const link = screen.getByRole('link', { name: 'A' });
-	expect(link.querySelector('.itemIndicator')!.classList.contains('_blink')).toBe(true);
+	expect(link.querySelector('.itemIndicator')!.classList.contains('_blinkingIndicator')).toBe(true);
 	expect(link.getAttribute('aria-current')).toBeNull();
 });
 
 test('super menu shows a static dot when pulsing is off and passes aria-current through', () => {
 	render(MkSuperMenu, { props: { def: [{ items: [{ id: 'a', to: '/a', icon: 'ti ti-hash', text: 'A', indicated: true, pulsing: false, ariaCurrent: 'page' }] }] }, global: { stubs } });
 	const link = screen.getByRole('link', { name: 'A' });
-	expect(link.querySelector('.itemIndicator')!.classList.contains('_blink')).toBe(false);
+	expect(link.querySelector('.itemIndicator')!.classList.contains('_blinkingIndicator')).toBe(false);
 	expect(link.getAttribute('aria-current')).toBe('page');
 });
 
 test('super menu keeps static dots and aria-current in drag mode', () => {
 	render(MkSuperMenu, { props: { def: [{ items: [{ id: 'a', to: '/a', icon: 'ti ti-hash', text: 'A', indicated: true, pulsing: false, ariaCurrent: 'page' }, { id: 'b', to: '/b', icon: 'ti ti-hash', text: 'B', indicated: true }] }], draggable: true }, global: { stubs } });
 	const links = screen.getAllByRole('link');
-	expect(links[0].querySelector('.itemIndicator')!.classList.contains('_blink')).toBe(false);
+	expect(links[0].querySelector('.itemIndicator')!.classList.contains('_blinkingIndicator')).toBe(false);
 	expect(links[0].getAttribute('aria-current')).toBe('page');
-	expect(links[1].querySelector('.itemIndicator')!.classList.contains('_blink')).toBe(true);
+	expect(links[1].querySelector('.itemIndicator')!.classList.contains('_blinkingIndicator')).toBe(true);
 	expect(links[1].getAttribute('aria-current')).toBeNull();
 });
 
@@ -852,7 +852,7 @@ test('shows a blinking dot on a folded section header when a hidden channel is a
 
 	const header = screen.getByRole('button', { name: '운영' });
 	await waitFor(() => expect(header.querySelector('.itemIndicator')).not.toBeNull());
-	expect(header.querySelector('.itemIndicator')!.classList.contains('_blink')).toBe(true);
+	expect(header.querySelector('.itemIndicator')!.classList.contains('_blinkingIndicator')).toBe(true);
 });
 
 test('shows a static dot on a folded section header for hidden mention-only unread channels', async () => {
@@ -865,7 +865,7 @@ test('shows a static dot on a folded section header for hidden mention-only unre
 
 	const header = screen.getByRole('button', { name: '운영' });
 	await waitFor(() => expect(header.querySelector('.itemIndicator')).not.toBeNull());
-	expect(header.querySelector('.itemIndicator')!.classList.contains('_blink')).toBe(false);
+	expect(header.querySelector('.itemIndicator')!.classList.contains('_blinkingIndicator')).toBe(false);
 });
 
 test('does not count the visible current channel toward the folded header dot', async () => {

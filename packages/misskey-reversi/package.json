@@ -27,9 +27,9 @@
 		"format:write": "pnpm biome format --write"
 	},
 	"devDependencies": {
-		"@types/node": "26.6.6",
-		"@typescript-eslint/eslint-plugin": "8.72.2",
-		"@typescript-eslint/parser": "8.72.2",
+		"@types/node": "26.6.11",
+		"@typescript-eslint/eslint-plugin": "8.74.0",
+		"@typescript-eslint/parser": "8.74.0",
 		"esbuild": "0.28.2",
 		"execa": "10.2.1",
 		"nodemon": "3.1.14"
