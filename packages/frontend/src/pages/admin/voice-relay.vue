@@ -10,6 +10,7 @@ SPDX-License-Identifier: AGPL-3.0-only
     <MkFolder accessible>
      <template #icon><i class="ti ti-users"></i></template>
      <template #label>{{ i18n.ts._voiceRelay.capacityTitle }}</template>
+     <template #suffix>{{ capacityForm.savedState.limit }}</template>
      <template v-if="capacityForm.modified.value" #footer><MkFormFooter :form="capacityForm"/></template>
      <MkInput v-model="capacityForm.state.limit" accessible type="number" :min="1" :max="51" :step="1">
       <template #label>{{ i18n.ts._voiceRelay.capacityTitle }} <span v-if="capacityForm.modifiedStates.limit" class="_modified">{{ i18n.ts.modified }}</span></template>
@@ -19,6 +20,7 @@ SPDX-License-Identifier: AGPL-3.0-only
     <MkFolder accessible>
      <template #icon><i class="ti ti-video"></i></template>
      <template #label>{{ i18n.ts._voiceRelay.recordingConversionsTitle }}</template>
+     <template #suffix>{{ recordingForm.savedState.limit }}</template>
      <template v-if="recordingForm.modified.value" #footer><MkFormFooter :form="recordingForm"/></template>
      <MkInput v-model="recordingForm.state.limit" accessible type="number" :min="1" :max="16" :step="1">
       <template #label>{{ i18n.ts._voiceRelay.recordingConversionsTitle }} <span v-if="recordingForm.modifiedStates.limit" class="_modified">{{ i18n.ts.modified }}</span></template>
@@ -28,6 +30,9 @@ SPDX-License-Identifier: AGPL-3.0-only
     <MkFolder accessible>
      <template #icon><i class="ti ti-phone"></i></template>
      <template #label>{{ i18n.ts._voiceRelay.livekitTitle }}</template>
+     <template v-if="livekitForm.savedState.source === 'yaml'" #suffix>{{ i18n.ts._voiceRelay.sourceYaml }}</template>
+     <template v-else-if="livekitForm.savedState.source === 'custom'" #suffix>{{ i18n.ts._voiceRelay.sourceCustom }}</template>
+     <template v-else #suffix>{{ i18n.ts._voiceRelay.sourceDisabled }}</template>
      <template v-if="livekitForm.modified.value" #footer><MkFormFooter :form="livekitForm"/></template>
      <div class="_gaps">
       <MkInfo>{{ i18n.ts._voiceRelay.livekitDescription }}</MkInfo>
@@ -90,7 +95,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 </PageWithHeader>
 </template>
 <script lang="ts" setup>
-import { reactive, ref } from 'vue';
+import { reactive, ref, watch } from 'vue';
 import type * as Misskey from 'cherrypick-js';
 import MkButton from '@/components/MkButton.vue';
 import MkInput from '@/components/MkInput.vue';
@@ -114,23 +119,27 @@ const meta = await misskeyApi('admin/meta');
 const livekitSecretSet = ref(meta.voiceCallLivekitApiSecretSet);
 const turnSecretSet = ref(meta.voiceCallCloudflareTurnApiTokenSet);
 const capacityForm = useForm({ limit: meta.voiceCallMaxParticipants }, async state => {
- await os.apiWithDialog('admin/update-meta', { voiceCallMaxParticipants: state.limit });
+ await os.apiWithDialog('admin/update-meta', { voiceCallMaxParticipants: Number(state.limit) });
 });
 const recordingForm = useForm({ limit: meta.voiceCallMaxRecordingConversions }, async state => {
- await os.apiWithDialog('admin/update-meta', { voiceCallMaxRecordingConversions: state.limit });
+ await os.apiWithDialog('admin/update-meta', { voiceCallMaxRecordingConversions: Number(state.limit) });
 });
 const livekitForm = useForm({ source: meta.voiceCallLivekitSource, url: meta.voiceCallLivekitUrl ?? '', key: meta.voiceCallLivekitApiKey ?? '', secret: '', clearSecret: false, preference: (meta.voiceCallPreferRelay == null ? 'yaml' : meta.voiceCallPreferRelay ? 'relay' : 'local') as 'yaml' | 'local' | 'relay' }, async state => {
  const secret = state.secret.trim();
+ const shouldClearSecret = state.clearSecret && state.source !== 'custom';
  await os.apiWithDialog('admin/update-meta', {
   voiceCallLivekitSource: state.source,
   voiceCallLivekitUrl: state.url,
   voiceCallLivekitApiKey: state.key,
-  ...(state.clearSecret ? { voiceCallLivekitApiSecret: null } : secret ? { voiceCallLivekitApiSecret: secret } : {}),
+  ...(shouldClearSecret ? { voiceCallLivekitApiSecret: null } : secret ? { voiceCallLivekitApiSecret: secret } : {}),
   voiceCallPreferRelay: state.preference === 'yaml' ? null : state.preference === 'relay',
  });
- if (state.clearSecret || secret) livekitSecretSet.value = !state.clearSecret;
+ if (shouldClearSecret || secret) livekitSecretSet.value = !shouldClearSecret;
  livekitForm.state.secret = '';
  livekitForm.state.clearSecret = false;
+});
+watch(() => livekitForm.state.source, source => {
+ if (source === 'custom') livekitForm.state.clearSecret = false;
 });
 const turnForm = useForm({ keyId: meta.voiceCallCloudflareTurnKeyId ?? '', token: '', clearSecret: false }, async state => {
  const token = state.token.trim();

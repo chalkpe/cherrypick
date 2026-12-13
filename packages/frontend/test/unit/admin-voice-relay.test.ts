@@ -90,3 +90,25 @@ test('explicit deletion clears the LiveKit secret', async () => {
  }));
  expect(within(folder).queryByText(i18n.ts._voiceRelay.secretSet)).toBeNull();
 });
+
+test('switching LiveKit source back to custom clears pending secret deletion', async () => {
+ mocks.livekitSecretSet = true;
+ const component = (await import('@/pages/admin/voice-relay.vue')).default;
+ const view = render(defineComponent({ render: () => h('div', [h(Suspense, null, { default: () => h(component) })]) }), { global: { stubs: { PageWithHeader: { template: '<main><slot /></main>' }, SearchMarker: { template: '<div><slot /></div>' } } } });
+ const source = await view.findByLabelText(i18n.ts._voiceRelay.livekitSource, { exact: false });
+ const folder = source.closest('label')!.parentElement!.parentElement!;
+ mocks.api.mockClear();
+
+ await fireEvent.click(within(folder).getByLabelText(i18n.ts._voiceRelay.deleteSecret));
+ await fireEvent.update(source, 'custom');
+ const url = await within(folder).findByLabelText(i18n.ts._voiceRelay.livekitUrl, { exact: false });
+ const key = await within(folder).findByLabelText(i18n.ts._voiceRelay.livekitKey, { exact: false });
+ await fireEvent.update(url, 'https://livekit.example');
+ await fireEvent.update(key, 'lk-key');
+ await fireEvent.click(within(folder).getByRole('button', { name: i18n.ts.save }));
+
+ await waitFor(() => expect(mocks.api).toHaveBeenCalledWith('admin/update-meta', {
+  voiceCallLivekitSource: 'custom', voiceCallLivekitUrl: 'https://livekit.example', voiceCallLivekitApiKey: 'lk-key', voiceCallPreferRelay: null,
+ }));
+ expect(within(folder).getByText(i18n.ts._voiceRelay.secretSet)).toBeTruthy();
+});
