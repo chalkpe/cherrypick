@@ -19,6 +19,7 @@ export type Keys = (
 	'lang' |
 	'drafts' |
 	`annualRecapHiddenYear:${string}` |
+	'annualRecapIncludeFollowers' |
 	'hashtags' |
 	'colorScheme' |
 	'useSystemFont' |

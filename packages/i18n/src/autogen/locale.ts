@@ -17352,5 +17352,13 @@ export interface Locale extends ILocale {
          * 今年の集計対象の活動はありません。
          */
         "empty": string;
+        /**
+         * フォロワー限定ノートを含める
+         */
+        "includeFollowers": string;
+        /**
+         * オンにすると、共有画像にフォロワー限定ノートの内容が含まれる場合があります。
+         */
+        "includeFollowersWarning": string;
     };
 }

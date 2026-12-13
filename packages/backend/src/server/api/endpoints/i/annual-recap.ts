@@ -5,6 +5,7 @@
 
 import { Inject, Injectable } from '@nestjs/common';
 import { Brackets } from 'typeorm';
+import type { SelectQueryBuilder } from 'typeorm';
 import { DI } from '@/di-symbols.js';
 import type { MiMeta, MiNote, NotesRepository } from '@/models/_.js';
 import { MiNoteReaction } from '@/models/NoteReaction.js';
@@ -43,7 +44,10 @@ export const meta = {
 
 export const paramDef = {
 	type: 'object',
-	properties: { statusOnly: { type: 'boolean', default: false } },
+	properties: {
+		statusOnly: { type: 'boolean', default: false },
+		includeFollowers: { type: 'boolean', default: false },
+	},
 	required: [],
 } as const;
 
@@ -66,12 +70,10 @@ export default class extends Endpoint<typeof meta, typeof paramDef> {
 			if (!available || ps.statusOnly) return { available, asOf, stats: null };
 
 			const start = Date.UTC(now.getUTCFullYear(), 0, 1);
-			const publicNotes = this.notesRepository.createQueryBuilder('note')
+			const baseNotes = this.notesRepository.createQueryBuilder('note')
 				.innerJoin('note.user', 'user')
 				.leftJoin('note.channel', 'channel')
-				.where("note.visibility IN ('home', 'public')")
-				.andWhere('note.localOnly = FALSE')
-				.andWhere(`jsonb_typeof(note."deliveryTargets"->'hosts') IS DISTINCT FROM 'array'`)
+				.where(`jsonb_typeof(note."deliveryTargets"->'hosts') IS DISTINCT FROM 'array'`)
 				.andWhere('user.isSuspended = FALSE')
 				.andWhere('(note.channelId IS NULL OR (channel.isSensitive = FALSE AND channel.allowRenoteToExternal = TRUE))');
 			// 작성자의 시간 기준 숨김·팔로워 공개 전환만 적용한다. 0 이하 설정은 현재 기준 상대값(초), 양수는 절대 시각(초)이다.
@@ -80,22 +82,32 @@ export default class extends Endpoint<typeof meta, typeof paramDef> {
 			const allowsByAge = (setting: string) => new Brackets(qb => qb
 				.where(`${setting} IS NULL`)
 				.orWhere(`${timestamp} > CASE WHEN ${setting} <= 0 THEN CAST(:recapNow AS bigint) ELSE 0 END + CAST(${setting} AS bigint) * 1000`));
-			publicNotes
+			baseNotes
 				.andWhere(allowsByAge('user.makeNotesHiddenBefore'))
 				.andWhere(allowsByAge('user.makeNotesFollowersOnlyBefore'))
 				.setParameter('recapNow', now.getTime());
-			this.queryService.generateBlockedUserQueryForNotes(publicNotes, me);
+			this.queryService.generateBlockedUserQueryForNotes(baseNotes, me);
+
+			const publicNotes = baseNotes.clone()
+				.andWhere("note.visibility IN ('home', 'public')")
+				.andWhere('note.localOnly = FALSE');
 
 			const duringYear = (alias: string) => {
 				const lower = this.idService.aidTimePrefix(start);
 				const upper = this.idService.aidTimePrefix(now.getTime() + 1);
-				if (lower && upper) return { sql: `${alias}.id >= :lower AND ${alias}.id < :upper`, params: { lower, upper } };
-				return { sql: `${this.idService.timestampSql(alias + '.id')} BETWEEN :start AND :end`, params: { start, end: now.getTime() } };
+				if (lower && upper) return { sql: `${alias}.id >= :${alias}Lower AND ${alias}.id < :${alias}Upper`, params: { [`${alias}Lower`]: lower, [`${alias}Upper`]: upper } };
+				return { sql: `${this.idService.timestampSql(alias + '.id')} BETWEEN :${alias}Start AND :${alias}End`, params: { [`${alias}Start`]: start, [`${alias}End`]: now.getTime() } };
 			};
 			const noteRange = duringYear('note');
-			const own = publicNotes.clone().andWhere('note.userId = :id', { id: me.id })
+			const ownCriteria = (qb: SelectQueryBuilder<MiNote>) => qb
+				.andWhere('note.userId = :ownUserId', { ownUserId: me.id })
 				.andWhere(noteRange.sql, noteRange.params)
 				.andWhere('(note.renoteId IS NULL OR note.text IS NOT NULL OR note.cw IS NOT NULL OR note.replyId IS NOT NULL OR note.hasPoll OR note.hasEvent OR cardinality(note.fileIds) > 0)');
+			const own = ownCriteria(baseNotes.clone()
+				.andWhere("note.visibility IN ('home', 'public', 'followers')"));
+			const highlightPool = ps.includeFollowers
+				? own
+				: ownCriteria(publicNotes.clone());
 
 			const day = `(${this.idService.timestampSql('note.id')} / 86400000)`;
 			const daily = await own.clone().select(day, 'day').addSelect('count(*)::int', 'count')
@@ -116,7 +128,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> {
 				.getRawOne<{ name: string; count: number }>();
 			const reactionRange = duringYear('reaction');
 			const reactionQuery = publicNotes.clone().innerJoin(MiNoteReaction, 'reaction', 'reaction.noteId = note.id')
-				.andWhere('reaction.userId = :id', { id: me.id }).andWhere(reactionRange.sql, reactionRange.params)
+				.andWhere('reaction.userId = :reactionUserId', { reactionUserId: me.id }).andWhere(reactionRange.sql, reactionRange.params)
 				.leftJoin('note.reply', 'reply').leftJoin('reply.user', 'replyUser')
 				.leftJoin('note.renote', 'renote').leftJoin('renote.user', 'renoteUser');
 			this.queryService.generateBlockedHostQueryForNote(reactionQuery);
@@ -137,7 +149,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> {
 				delete packed.deliveryTargets;
 				return packed;
 			};
-			const highest = (score: string) => own.clone().andWhere(`${score} > 0`)
+			const highest = (score: string) => highlightPool.clone().andWhere(`${score} > 0`)
 				.orderBy(score, 'DESC').addOrderBy('note.id', 'DESC').limit(1).getOne();
 			const mostRenoted = await pack(await highest('note.renoteCount'));
 			const mostReactedCandidate = async () => {
@@ -148,7 +160,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> {
 				let bestCount = 0;
 				let before: string | undefined;
 				for (;;) {
-					const query = own.clone().select(['note.id', 'note.reactions']).orderBy('note.id', 'DESC').limit(256);
+					const query = highlightPool.clone().select(['note.id', 'note.reactions']).orderBy('note.id', 'DESC').limit(256);
 					if (before) query.andWhere('note.id < :before', { before });
 					const candidates = await query.getMany();
 					if (!candidates.length) break;
@@ -164,7 +176,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> {
 					if (candidates.length < 256) break;
 					before = candidates[candidates.length - 1].id;
 				}
-				return bestId ? own.clone().andWhere('note.id = :bestId', { bestId }).getOne() : null;
+				return bestId ? highlightPool.clone().andWhere('note.id = :bestId', { bestId }).getOne() : null;
 			};
 			const mostReacted = await pack(await mostReactedCandidate());
 			return { available, asOf, stats: {

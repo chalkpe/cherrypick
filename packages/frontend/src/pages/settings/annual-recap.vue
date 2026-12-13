@@ -6,6 +6,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 <template>
 <div ref="root" class="_gaps">
 	<h1 :class="$style.heading"><i class="ti ti-gift"></i> {{ labels.title }}</h1>
+	<MkSwitch v-model="includeFollowers" accessible>
+		<template #label>{{ labels.includeFollowers }}</template>
+	</MkSwitch>
+	<MkInfo v-if="includeFollowers" warn>{{ labels.includeFollowersWarning }}</MkInfo>
 	<MkLoading v-if="busy"/>
 	<MkButton v-if="failed" @click="load">{{ i18n.ts.retry }}</MkButton>
 	<p v-if="result && !result.available">{{ labels.unavailable }}</p>
@@ -62,10 +66,13 @@ import type { entities } from 'cherrypick-js';
 import { host, lang } from '@@/js/config.js';
 import { DI } from '@/di.js';
 import MkButton from '@/components/MkButton.vue';
+import MkInfo from '@/components/MkInfo.vue';
 import MkNote from '@/components/MkNote.vue';
 import MkReactionIcon from '@/components/MkReactionIcon.vue';
+import MkSwitch from '@/components/MkSwitch.vue';
 import { $i } from '@/i.js';
 import { i18n } from '@/i18n.js';
+import { miLocalStorage } from '@/local-storage.js';
 import * as os from '@/os.js';
 import { useRouter } from '@/router.js';
 import { definePage } from '@/page.js';
@@ -77,6 +84,8 @@ import { captureRecap } from '@/utility/capture-recap.js';
 
 provide(DI.annualRecapCapture, true);
 const labels = i18n.ts._annualRecap;
+const includeFollowersKey = 'annualRecapIncludeFollowers' as const;
+const includeFollowers = ref(miLocalStorage.getItem(includeFollowersKey) === 'true');
 const account = `@${$i?.username}@${host}`;
 const result = shallowRef<entities.IAnnualRecapResponse>();
 const stats = computed(() => result.value?.stats);
@@ -212,7 +221,7 @@ async function renderRecap(cached?: entities.IAnnualRecapResponse) {
 		// Remount the capture stage because captureRecap modifies its DOM.
 		await nextTick();
 		if (current !== generation) return;
-		const fresh = cached ?? await misskeyApi('i/annual-recap', {});
+		const fresh = cached ?? await misskeyApi('i/annual-recap', { includeFollowers: includeFollowers.value });
 		if (current !== generation) return;
 		result.value = fresh;
 		await nextTick();
@@ -253,9 +262,14 @@ async function share() {
 	}
 }
 
+const visible = computed(() => active.value && router.currentRef.value.child?.route.name === 'annual-recap');
+watch(includeFollowers, (value) => {
+	miLocalStorage.setItem(includeFollowersKey, String(value));
+	if (visible.value) void load();
+});
 // A nested settings view can retain its last child when navigating to a childless route.
-watch(() => active.value && router.currentRef.value.child?.route.name === 'annual-recap', (visible, _, onCleanup) => {
-	if (!visible) return;
+watch(visible, (isVisible, _, onCleanup) => {
+	if (!isVisible) return;
 	themeManager.on('themeChanged', refreshTheme);
 	onCleanup(() => {
 		themeManager.off('themeChanged', refreshTheme);
