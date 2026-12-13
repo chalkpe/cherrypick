@@ -437,13 +437,15 @@ if (!mock) {
 			limit: 10,
 		});
 
-		const users = reactions.map(x => x.user);
+		const allUsers = reactions.map(x => x.user);
+		const users = allUsers.filter(u => !('isMuted' in u && u.isMuted === true));
+		const hiddenCount = allUsers.length - users.length;
 
 		const { dispose } = os.popup(XDetails, {
 			showing,
 			reaction: props.reaction,
 			users,
-			count: props.count,
+			count: Math.max(0, props.count - hiddenCount),
 			anchorElement: buttonEl.value,
 		}, {
 			closed: () => dispose(),

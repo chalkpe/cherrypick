@@ -203,13 +203,16 @@ export function useNote(
 					noteId: appearNote.id,
 					limit: 10,
 				});
-				const users = reactions.map(x => x.user);
-				if (users.length < 1 || els.reactButton!.value == null) return;
+				const allUsers = reactions.map(x => x.user);
+				const users = allUsers.filter(u => !('isMuted' in u && u.isMuted === true));
+				const hiddenCount = allUsers.length - users.length;
+				const count = Math.max(0, $appearNote.reactionCount - hiddenCount);
+				if ((users.length < 1 && count < 1) || els.reactButton!.value == null) return;
 				const { dispose } = os.popup(MkReactionsViewerDetails, {
 					showing,
 					reaction: '❤️',
 					users,
-					count: $appearNote.reactionCount,
+					count,
 					anchorElement: els.reactButton!.value,
 				}, {
 					closed: () => dispose(),
