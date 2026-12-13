@@ -124,7 +124,7 @@ describe('open emoji menu targets', () => {
 	test.each([false, true])('keeps custom mute/unmute targets through menu and confirmation (%s)', async muted => {
 		mocks.muted = muted;
 		const view = render(MkCustomEmoji, { props: { name: 'first', host: 'remote.test', url: '/first.png', menu: true }, global });
-		await fireEvent.click(view.container.querySelector('img')!);
+		await fireEvent.click(view.getByRole('img', { name: ':first:' }));
 		const action = menuAction(muted ? 'ti ti-mood-smile' : 'ti ti-mood-off');
 
 		await view.rerender({ name: 'second', host: 'other.test', url: '/second.png' });
@@ -140,7 +140,7 @@ describe('open emoji menu targets', () => {
 	test.each([false, true])('keeps Unicode mute/unmute targets through menu and confirmation (%s)', async muted => {
 		mocks.muted = muted;
 		const view = render(MkEmoji, { props: { emoji: '😀', menu: true }, global });
-		await fireEvent.click(view.container.querySelector('img')!);
+		await fireEvent.click(view.getByRole('img', { name: '😀' }));
 		const action = menuAction(muted ? 'ti ti-mood-smile' : 'ti ti-mood-off');
 
 		await view.rerender({ emoji: '😺' });
