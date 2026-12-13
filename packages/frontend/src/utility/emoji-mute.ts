@@ -31,6 +31,29 @@ export function extractCustomEmojiHost (name:string) {
 	return host;
 }
 
+export function normalizeEmojiMuteKey(emoji: string): string | null {
+	const trimmed = emoji.trim();
+	if (trimmed === '') return null;
+	if (trimmed.startsWith(':') && trimmed.endsWith(':')) {
+		const name = extractCustomEmojiName(trimmed);
+		if (name === '') return null;
+		return makeEmojiMuteKey({ name, host: extractCustomEmojiHost(trimmed) });
+	}
+	return trimmed;
+}
+
+export function parseBulkEmojiMuteKeys(input: string, existing: readonly string[] = []): string[] {
+	const seen = new Set(existing.map(key => normalizeEmojiMuteKey(key) ?? key));
+	const toAdd: string[] = [];
+	for (const token of input.split(/\s+/)) {
+		const key = normalizeEmojiMuteKey(token);
+		if (key == null || seen.has(key)) continue;
+		seen.add(key);
+		toAdd.push(key);
+	}
+	return toAdd;
+}
+
 export function mute(emoji: string) {
 	const isCustomEmoji = emoji.startsWith(':') && emoji.endsWith(':');
 	const emojiMuteKey = isCustomEmoji ?

@@ -2950,6 +2950,10 @@ _instanceMute:
   instanceMuteDescription2: "Separate with newlines"
   title: "Hides notes from listed instances."
   heading: "List of instances to be muted"
+_emojiMute:
+  addMultiple: "Add multiple"
+  addMultipleDescription: "Enter emoji keys (:name:, :name@host:, or Unicode emoji) separated by spaces or line breaks."
+  addMultiplePlaceholder: ":emoji: :emoji@example.com: 😀"
 _theme:
   explore: "Explore Themes"
   install: "Install a theme"

@@ -28,6 +28,14 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 	<MkButton primary inline @click="add"><i class="ti ti-plus"></i> {{ i18n.ts.add }}</MkButton>
 
+	<div class="_gaps_s">
+		<MkTextarea v-model="bulkEmojis" :placeholder="i18n.ts._emojiMute.addMultiplePlaceholder">
+			<template #label>{{ i18n.ts._emojiMute.addMultiple }}</template>
+			<template #caption>{{ i18n.ts._emojiMute.addMultipleDescription }}</template>
+		</MkTextarea>
+		<MkButton primary inline :disabled="bulkEmojis.trim() === ''" @click="addMultiple"><i class="ti ti-plus"></i> {{ i18n.ts._emojiMute.addMultiple }}</MkButton>
+	</div>
+
 	<hr>
 
 	<SearchMarker :keywords="['sync', 'devices']">
@@ -43,6 +51,7 @@ import { ref } from 'vue';
 import type { MenuItem } from '@/types/menu';
 import MkButton from '@/components/MkButton.vue';
 import MkSwitch from '@/components/MkSwitch.vue';
+import MkTextarea from '@/components/MkTextarea.vue';
 import * as os from '@/os.js';
 import { i18n } from '@/i18n.js';
 import { prefer } from '@/preferences.js';
@@ -51,9 +60,11 @@ import {
 	unmute as unmuteEmoji,
 	extractCustomEmojiName as customEmojiName,
 	extractCustomEmojiHost as customEmojiHost,
+	parseBulkEmojiMuteKeys,
 } from '@/utility/emoji-mute.js';
 
 const emojis = prefer.model('mutingEmojis');
+const bulkEmojis = ref('');
 
 function getHTMLElement(ev: PointerEvent): HTMLElement {
 	const target = ev.currentTarget ?? ev.target;
@@ -66,6 +77,15 @@ function add(ev: PointerEvent) {
 			muteEmoji(emoji);
 		}
 	});
+}
+
+function addMultiple() {
+	const current = prefer.r.mutingEmojis.value;
+	const toAdd = parseBulkEmojiMuteKeys(bulkEmojis.value, current);
+	if (toAdd.length > 0) {
+		prefer.commit('mutingEmojis', [...current, ...toAdd]);
+	}
+	bulkEmojis.value = '';
 }
 
 function onEmojiClick(ev: PointerEvent, emoji: string) {

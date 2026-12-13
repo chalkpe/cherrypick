@@ -11533,6 +11533,20 @@ export interface Locale extends ILocale {
          */
         "heading": string;
     };
+    "_emojiMute": {
+        /**
+         * まとめて追加
+         */
+        "addMultiple": string;
+        /**
+         * 絵文字キー（:name:、:name@host:、またはUnicode絵文字）をスペースまたは改行で区切って入力してください。
+         */
+        "addMultipleDescription": string;
+        /**
+         * :emoji: :emoji@example.com: 😀
+         */
+        "addMultiplePlaceholder": string;
+    };
     "_theme": {
         /**
          * テーマを探す

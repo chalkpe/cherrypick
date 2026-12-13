@@ -3008,6 +3008,11 @@ _instanceMute:
   title: "設定したサーバーのノートを隠します。"
   heading: "ミュートするサーバー"
 
+_emojiMute:
+  addMultiple: "まとめて追加"
+  addMultipleDescription: "絵文字キー（:name:、:name@host:、またはUnicode絵文字）をスペースまたは改行で区切って入力してください。"
+  addMultiplePlaceholder: ":emoji: :emoji@example.com: 😀"
+
 _theme:
   explore: "テーマを探す"
   install: "テーマのインストール"
