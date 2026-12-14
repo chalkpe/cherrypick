@@ -6,12 +6,12 @@ SPDX-License-Identifier: AGPL-3.0-only
 <template>
 <MkTooltip ref="tooltip" :showing="showing" :anchorElement="anchorElement" :maxWidth="340" @closed="emit('closed')">
 	<div :class="$style.root">
-		<div :class="$style.reaction">
+		<div :class="[$style.reaction, { [$style.noUsers]: !hasUsers }]">
 			<MkReactionIcon :reaction="reaction" :class="$style.reactionIcon" :noStyle="true"/>
 			<div :class="$style.reactionName">{{ getReactionName(reaction) }}</div>
 		</div>
-		<div :class="$style.users">
-			<div v-for="u in users" :key="u.id" :class="$style.user">
+		<div v-if="hasUsers" :class="$style.users">
+			<div v-for="u in visibleUsers" :key="u.id" :class="$style.user">
 				<MkAvatar :class="$style.avatar" :user="u"/>
 				<MkUserName :user="u" :nowrap="true"/>
 			</div>
@@ -22,13 +22,15 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { } from 'vue';
+import { computed } from 'vue';
 import * as Misskey from 'cherrypick-js';
 import { getEmojiName } from '@@/js/emojilist.js';
 import MkTooltip from './MkTooltip.vue';
 import MkReactionIcon from '@/components/MkReactionIcon.vue';
+import { prefer } from '@/preferences.js';
+import { hasReactionUsersToShow, isVisibleReactionUser } from '@/utility/reaction-users.js';
 
-defineProps<{
+const props = defineProps<{
 	showing: boolean;
 	reaction: string;
 	users: Misskey.entities.UserLite[];
@@ -39,6 +41,9 @@ defineProps<{
 const emit = defineEmits<{
 	(ev: 'closed'): void;
 }>();
+
+const visibleUsers = computed(() => props.users.filter(isVisibleReactionUser));
+const hasUsers = computed(() => !prefer.r.hideMutedUsersFromReactions.value || hasReactionUsersToShow(props.users, props.count));
 
 function getReactionName(reaction: string): string {
 	const trimLocal = reaction.replace('@.', '');
@@ -59,6 +64,11 @@ function getReactionName(reaction: string): string {
 	padding-right: 10px;
 	text-align: center;
 	border-right: solid 0.5px var(--MI_THEME-divider);
+
+	&.noUsers {
+		padding-right: 0;
+		border-right: none;
+	}
 }
 
 .reactionIcon {

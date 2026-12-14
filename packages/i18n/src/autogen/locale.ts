@@ -16612,6 +16612,10 @@ export interface Locale extends ILocale {
      */
     "deidentifyMutedUsers": string;
     /**
+     * ミュートしたユーザーをリアクション一覧に表示しない
+     */
+    "hideMutedUsersFromReactions": string;
+    /**
      * 公開範囲を変更
      */
     "changeVisibility": string;

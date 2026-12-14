@@ -4296,6 +4296,7 @@ _noteVisibilityLimit:
 showRemoteAvatarDecorations: "리모트 유저의 아바타 장식 표시"
 
 deidentifyMutedUsers: "뮤트한 유저 비식별화"
+hideMutedUsersFromReactions: "뮤트한 유저를 리액션 목록에서 숨기기"
 
 changeVisibility: "공개 범위 변경"
 

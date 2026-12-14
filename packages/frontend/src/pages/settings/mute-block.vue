@@ -116,6 +116,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 							<MkSwitch v-model="deidentifyMutedUsers"><SearchLabel>{{ i18n.ts.deidentifyMutedUsers }}</SearchLabel></MkSwitch>
 						</SearchMarker>
 
+						<SearchMarker :keywords="['mute', 'user', 'reaction', 'hide']">
+							<MkSwitch v-model="hideMutedUsersFromReactions"><SearchLabel>{{ i18n.ts.hideMutedUsersFromReactions }}</SearchLabel></MkSwitch>
+						</SearchMarker>
+
 						<MkPagination :paginator="mutingPaginator" withControl>
 							<template #empty><MkResult type="empty" :text="i18n.ts.noUsers"/></template>
 
@@ -219,6 +223,7 @@ const expandedMuteItems = ref<string[]>([]);
 const expandedBlockItems = ref<string[]>([]);
 
 const deidentifyMutedUsers = prefer.model('deidentifyMutedUsers');
+const hideMutedUsersFromReactions = prefer.model('hideMutedUsersFromReactions');
 const showSoftWordMutedWord = prefer.model('showSoftWordMutedWord');
 
 watch([

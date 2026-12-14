@@ -416,6 +416,7 @@ import MkNoteHeader from '@/components/MkNoteHeader.vue';
 import MkNoteSimple from '@/components/MkNoteSimple.vue';
 import MkReactionsViewer from '@/components/MkReactionsViewer.vue';
 import MkReactionsViewerDetails from '@/components/MkReactionsViewer.details.vue';
+import { hasReactionUsersToShow } from '@/utility/reaction-users.js';
 import MkMediaList from '@/components/MkMediaList.vue';
 import MkCwButton from '@/components/MkCwButton.vue';
 import MkPoll from '@/components/MkPoll.vue';
@@ -721,7 +722,7 @@ if (!props.mock) {
 
 			const users = reactions.map(x => x.user);
 
-			if (users.length < 1) return;
+			if (!hasReactionUsersToShow(users, $appearNote.reactionCount)) return;
 
 			const { dispose } = os.popup(MkReactionsViewerDetails, {
 				showing,

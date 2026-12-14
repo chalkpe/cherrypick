@@ -64,6 +64,7 @@ export const preferState: Record<string, unknown> = {
 
 	mutingEmojis: [],
 	deidentifyMutedUsers: true,
+	hideMutedUsersFromReactions: false,
 	mutedAvatarDecorationUsers: [],
 	showAvatarDecorations: true,
 	showRemoteAvatarDecorations: true,

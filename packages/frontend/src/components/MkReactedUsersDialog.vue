@@ -22,7 +22,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 						<span style="margin-left: 4px;">{{ note.reactions[reaction] }}</span>
 					</button>
 				</div>
-				<MkA v-for="user in users" :key="user.id" :to="userPage(user)" @click="dialog?.close()">
+				<MkA v-for="user in users.filter(isVisibleReactionUser)" :key="user.id" :to="userPage(user)" @click="dialog?.close()">
 					<MkUserCardMini :user="user" :withChart="false"/>
 				</MkA>
 			</template>
@@ -43,6 +43,7 @@ import MkUserCardMini from '@/components/MkUserCardMini.vue';
 import { userPage } from '@@/js/user.js';
 import { i18n } from '@/i18n.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
+import { isVisibleReactionUser } from '@/utility/reaction-users.js';
 
 const emit = defineEmits<{
 	(ev: 'closed'): void,
@@ -57,7 +58,7 @@ const dialog = useTemplateRef('dialog');
 const note = ref<Misskey.entities.Note>();
 const tab = ref<string>();
 const reactions = ref<string[]>();
-const users = ref();
+const users = ref<Misskey.entities.UserLite[]>([]);
 
 watch(tab, async (_, __, onCleanup) => {
 	let active = true;

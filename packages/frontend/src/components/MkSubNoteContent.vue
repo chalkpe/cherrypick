@@ -177,6 +177,7 @@ import MkUsersTooltip from '@/components/MkUsersTooltip.vue';
 import MkRippleEffect from '@/components/MkRippleEffect.vue';
 import MkReactionsViewer from '@/components/MkReactionsViewer.vue';
 import MkReactionsViewerDetails from '@/components/MkReactionsViewer.details.vue';
+import { hasReactionUsersToShow } from '@/utility/reaction-users.js';
 import { i18n } from '@/i18n.js';
 import { $i } from '@/i.js';
 import { prefer } from '@/preferences.js';
@@ -305,7 +306,7 @@ if (!props.mock) {
 
 			const users = reactions.map(x => x.user);
 
-			if (users.length < 1) return;
+			if (!hasReactionUsersToShow(users, $note.reactionCount)) return;
 
 			const { dispose } = os.popup(MkReactionsViewerDetails, {
 				showing,

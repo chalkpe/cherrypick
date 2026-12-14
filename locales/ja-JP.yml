@@ -4427,6 +4427,7 @@ _noteVisibilityLimit:
 showRemoteAvatarDecorations: "リモートユーザーのアイコンのデコレーションを表示"
 
 deidentifyMutedUsers: "ミュートしたユーザーを匿名化"
+hideMutedUsersFromReactions: "ミュートしたユーザーをリアクション一覧に表示しない"
 
 changeVisibility: "公開範囲を変更"
 
