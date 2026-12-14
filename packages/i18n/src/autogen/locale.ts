@@ -16677,6 +16677,18 @@ export interface Locale extends ILocale {
          */
         "sourceDisabled": string;
         /**
+         * 設定ファイル
+         */
+        "sourceYamlShort": string;
+        /**
+         * 直接設定
+         */
+        "sourceCustomShort": string;
+        /**
+         * 使用しない
+         */
+        "sourceDisabledShort": string;
+        /**
          * 内部LiveKit URL
          */
         "livekitUrl": string;

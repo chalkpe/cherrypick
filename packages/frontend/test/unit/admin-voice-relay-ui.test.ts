@@ -28,6 +28,7 @@ let failedAction: string | null;
 let networkFailure: boolean;
 let eventErrors: unknown[];
 let storedSecrets: boolean;
+let storedSource: 'yaml' | 'custom' | 'disabled';
 
 const stubs = {
 	PageWithHeader: { template: '<main><slot/></main>' },
@@ -88,6 +89,7 @@ beforeEach(() => {
 	networkFailure = false;
 	eventErrors = [];
 	storedSecrets = false;
+	storedSource = 'yaml';
 	os.popups.value = [];
 	vi.spyOn(window, 'fetch').mockImplementation(async (input, init) => {
 		const endpoint = String(input).split('/api/')[1];
@@ -99,7 +101,7 @@ beforeEach(() => {
 		}
 		if (endpoint === 'admin/meta') {
 			return new Response(JSON.stringify({
-				voiceCallMaxParticipants: 10, voiceCallLivekitSource: 'yaml', voiceCallLivekitUrl: null,
+				voiceCallMaxParticipants: 10, voiceCallLivekitSource: storedSource, voiceCallLivekitUrl: null,
 				voiceCallLivekitApiKey: null, voiceCallLivekitApiSecretSet: storedSecrets, voiceCallPreferRelay: null,
 				voiceCallCloudflareTurnKeyId: null, voiceCallCloudflareTurnApiTokenSet: storedSecrets,
 			}), { status: 200 });
@@ -320,4 +322,16 @@ test('both stored-secret deletion checkboxes expose their names and actual check
 		expect(checkbox.checked).toBe(false);
 	}
 	expect(requests).toHaveLength(2);
+});
+
+test.each([
+	['yaml', 'Config file'],
+	['custom', 'Custom'],
+	['disabled', 'Disabled'],
+] as const)('folded LiveKit header summarizes the stored %s source briefly', async (source, summary) => {
+	storedSource = source;
+	await enterPage();
+	const header = screen.getByRole('button', { name: i18n.ts._voiceRelay.livekitTitle, expanded: false });
+
+	expect(within(header).getByText(summary, { exact: true })).toBeTruthy();
 });
