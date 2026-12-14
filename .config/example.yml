@@ -481,7 +481,8 @@ proxyBypassHosts:
 # Custom stylesheet
 # If .config/custom.css exists, the web client loads it as server-specific CSS.
 # Restart the server after changing the file.
-# It is not applied to embeds or to the error and recovery screens.
+# It is not applied to embeds, the server error page, or the /bios, /cli and /flush pages.
+# It still applies in safe mode and on the screen shown when the client fails to start.
 
 # Log settings
 # logging:
