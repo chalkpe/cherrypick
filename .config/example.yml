@@ -478,6 +478,11 @@ proxyBypassHosts:
 # PID File of master process
 #pidFile: /tmp/cherrypick.pid
 
+# Custom stylesheet
+# If .config/custom.css exists, the web client loads it as server-specific CSS.
+# Restart the server after changing the file.
+# It is not applied to embeds or to the error and recovery screens.
+
 # Log settings
 # logging:
 #   # Log output format. "json" outputs one-line JSON; defaults to "pretty".

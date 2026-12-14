@@ -4,7 +4,7 @@
  */
 
 import { resolve } from 'node:path';
-import { promises as fsp, existsSync, readFileSync } from 'node:fs';
+import { promises as fsp, readFileSync, statSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { languages } from 'i18n/const';
 import { Injectable, Inject } from '@nestjs/common';
@@ -12,6 +12,7 @@ import { DI } from '@/di-symbols.js';
 import { bindThis } from '@/decorators.js';
 import { htmlSafeJsonStringify } from '@/misc/json-stringify-html-safe.js';
 import { MetaEntityService } from '@/core/entities/MetaEntityService.js';
+import { ClientLoggerService } from './ClientLoggerService.js';
 import type { FastifyReply } from 'fastify';
 import type { Manifest } from 'vite';
 import type { Config } from '@/config.js';
@@ -40,16 +41,30 @@ export class HtmlTemplateService {
 		private meta: MiMeta,
 
 		private metaEntityService: MetaEntityService,
+		private clientLoggerService: ClientLoggerService,
 	) {
 		this.frontendViteBuilt = resolve(this.config.rootDir, 'built/_frontend_vite_');
 		this.frontendEmbedViteBuilt = resolve(this.config.rootDir, 'built/_frontend_embed_vite_');
 
+		this.customCss = this.loadCustomCss();
+	}
+
+	@bindThis
+	private loadCustomCss(): { body: string; hash: string } | null {
 		const customCssPath = resolve(this.config.rootDir, '.config/custom.css');
-		if (existsSync(customCssPath)) {
+		try {
+			// FIFO などは読み込みが返らないことがあるため、通常のファイルだけを読む
+			if (!statSync(customCssPath).isFile()) {
+				this.clientLoggerService.logger.warn(`Ignoring ${customCssPath}: not a regular file`);
+				return null;
+			}
 			const body = readFileSync(customCssPath, 'utf-8');
-			this.customCss = { body, hash: createHash('sha256').update(body).digest('hex').slice(0, 12) };
-		} else {
-			this.customCss = null;
+			return { body, hash: createHash('sha256').update(body).digest('hex').slice(0, 12) };
+		} catch (error) {
+			if ((error as NodeJS.ErrnoException).code !== 'ENOENT') {
+				this.clientLoggerService.logger.warn(`Failed to read ${customCssPath}: ${error}`);
+			}
+			return null;
 		}
 	}
 
