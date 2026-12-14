@@ -123,7 +123,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> {
 				longestStreak = Math.max(longestStreak, streak);
 				previous = index;
 			}
-			const tag = await own.clone().select('unnest(note.tags)', 'name').addSelect('count(DISTINCT note.id)::int', 'count')
+			const tag = await highlightPool.clone().select('unnest(note.tags)', 'name').addSelect('count(DISTINCT note.id)::int', 'count')
 				.groupBy('unnest(note.tags)').orderBy('count', 'DESC').addOrderBy('name', 'ASC').limit(1)
 				.getRawOne<{ name: string; count: number }>();
 			const reactionRange = duringYear('reaction');

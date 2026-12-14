@@ -225,6 +225,35 @@ describe('i/annual-recap', () => {
 		}
 	});
 
+	test('takes the top hashtag from followers-only notes only when includeFollowers is true', async () => {
+		const account = await signup({ username: 'recaptags' });
+		const me = await db.getRepository(MiUser).findOneByOrFail({ id: account.id }) as MiLocalUser;
+		const save = (date: string, data: Partial<MiNote> = {}) => db.getRepository(MiNote).save({
+			id: id(date), userId: me.id, text: 'note', visibility: 'public', deliveryTargets: null, ...data,
+		});
+		for (const date of ['2021-06-01', '2021-06-02', '2021-06-03']) {
+			await save(date, { visibility: 'followers', tags: ['followers'] });
+		}
+		for (const date of ['2021-06-04', '2021-06-05']) {
+			await save(date, { localOnly: true, tags: ['local'] });
+		}
+		try {
+			vi.setSystemTime(new Date('2021-12-10T00:00:00Z'));
+			const counts = { notesCount: 5, activeDays: 5, longestStreak: 5, months: [0, 0, 0, 0, 0, 5, 0, 0, 0, 0, 0, 0] };
+			expect((await endpoint.exec({}, me, null, null)).stats).toMatchObject({ ...counts, tag: null });
+			expect((await endpoint.exec({ includeFollowers: true }, me, null, null)).stats)
+				.toMatchObject({ ...counts, tag: { name: 'followers', count: 3 } });
+
+			await save('2021-06-06', { tags: ['open'] });
+			const nextCounts = { notesCount: 6, activeDays: 6, longestStreak: 6, months: [0, 0, 0, 0, 0, 6, 0, 0, 0, 0, 0, 0] };
+			expect((await endpoint.exec({}, me, null, null)).stats).toMatchObject({ ...nextCounts, tag: { name: 'open', count: 1 } });
+			expect((await endpoint.exec({ includeFollowers: true }, me, null, null)).stats)
+				.toMatchObject({ ...nextCounts, tag: { name: 'followers', count: 3 } });
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
 	test('excludes specified notes from counts and highlights even when includeFollowers is true', async () => {
 		const account = await signup({ username: 'recapspecified' });
 		const me = await db.getRepository(MiUser).findOneByOrFail({ id: account.id }) as MiLocalUser;
