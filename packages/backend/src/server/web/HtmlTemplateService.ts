@@ -4,13 +4,15 @@
  */
 
 import { resolve } from 'node:path';
-import { promises as fsp } from 'node:fs';
+import { promises as fsp, readFileSync, statSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 import { languages } from 'i18n/const';
 import { Injectable, Inject } from '@nestjs/common';
 import { DI } from '@/di-symbols.js';
 import { bindThis } from '@/decorators.js';
 import { htmlSafeJsonStringify } from '@/misc/json-stringify-html-safe.js';
 import { MetaEntityService } from '@/core/entities/MetaEntityService.js';
+import { ClientLoggerService } from './ClientLoggerService.js';
 import type { FastifyReply } from 'fastify';
 import type { Manifest } from 'vite';
 import type { Config } from '@/config.js';
@@ -28,6 +30,8 @@ export class HtmlTemplateService {
 	public frontendEmbedViteFiles: ViteFiles | null = null;
 	public frontendEmbedBootloaderJs: string | null = null;
 	public frontendEmbedBootloaderCss: string | null = null;
+	/** Optional per-server stylesheet from .config/custom.css (read once at startup) */
+	public readonly customCss: { body: string; hash: string } | null;
 
 	constructor(
 		@Inject(DI.config)
@@ -37,9 +41,31 @@ export class HtmlTemplateService {
 		private meta: MiMeta,
 
 		private metaEntityService: MetaEntityService,
+		private clientLoggerService: ClientLoggerService,
 	) {
 		this.frontendViteBuilt = resolve(this.config.rootDir, 'built/_frontend_vite_');
 		this.frontendEmbedViteBuilt = resolve(this.config.rootDir, 'built/_frontend_embed_vite_');
+
+		this.customCss = this.loadCustomCss();
+	}
+
+	@bindThis
+	private loadCustomCss(): { body: string; hash: string } | null {
+		const customCssPath = resolve(this.config.rootDir, '.config/custom.css');
+		try {
+			// FIFO などは読み込みが返らないことがあるため、通常のファイルだけを読む
+			if (!statSync(customCssPath).isFile()) {
+				this.clientLoggerService.logger.warn(`Ignoring ${customCssPath}: not a regular file`);
+				return null;
+			}
+			const body = readFileSync(customCssPath, 'utf-8');
+			return { body, hash: createHash('sha256').update(body).digest('hex').slice(0, 12) };
+		} catch (error) {
+			if ((error as NodeJS.ErrnoException).code !== 'ENOENT') {
+				this.clientLoggerService.logger.warn(`Failed to read ${customCssPath}: ${error}`);
+			}
+			return null;
+		}
 	}
 
 	// 初期ロードで読み込むべきファイルのパスを収集する。
@@ -177,6 +203,7 @@ export class HtmlTemplateService {
 			frontendEmbedBootloaderJs: this.frontendEmbedBootloaderJs,
 			frontendEmbedBootloaderCss: this.frontendEmbedBootloaderCss,
 			customSplashText: this.meta.customSplashText,
+			customCssHash: this.customCss?.hash ?? null,
 		};
 	}
 

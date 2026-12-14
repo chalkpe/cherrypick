@@ -54,6 +54,8 @@ export type CommonData = MinimumCommonData & {
 	frontendEmbedViteFiles: ViteFiles | null;
 	frontendEmbedBootloaderJs: string | null;
 	frontendEmbedBootloaderCss: string | null;
+	/** Content hash of .config/custom.css, null when the server has none */
+	customCssHash?: string | null;
 	metaJson?: string;
 	clientCtxJson?: string;
 	customSplashText: string[] | null;

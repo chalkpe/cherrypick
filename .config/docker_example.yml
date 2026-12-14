@@ -313,6 +313,12 @@ proxyBypassHosts:
 # Upload or download file size limits (bytes)
 #maxFileSize: 262144000
 
+# Custom stylesheet
+# If .config/custom.css exists, the web client loads it as server-specific CSS.
+# Restart the server after changing the file.
+# It is not applied to embeds, the server error page, or the /bios, /cli and /flush pages.
+# It still applies in safe mode and on the screen shown when the client fails to start.
+
 # Log settings
 # logging:
 #   # Log output format. "json" outputs one-line JSON; defaults to "pretty".
