@@ -2955,6 +2955,11 @@ _instanceMute:
   instanceMuteDescription2: "한 줄에 하나씩 입력해 주세요"
   title: "지정한 서버의 노트가 숨겨져요."
   heading: "뮤트할 서버"
+_emojiMute:
+  addMultiple: "여러 개 추가"
+  addMultipleDescription: "이모지 키(:name:, :name@host: 또는 유니코드 이모지)를 공백이나 줄바꿈으로 구분해 입력해 주세요."
+  addMultiplePlaceholder: ":emoji: :emoji@example.com: 😀"
+  unrecognizedItems: "인식하지 못한 항목은 추가하지 않았어요. 입력칸에 남은 내용을 확인해 주세요."
 _theme:
   explore: "테마 둘러보기"
   install: "테마 설치"

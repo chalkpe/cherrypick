@@ -4,15 +4,14 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<img
+<span
 	v-if="shouldMute"
-	:class="[$style.root, { [$style.normal]: normal, [$style.noStyle]: noStyle }]"
-	src="/client-assets/unknown.png"
+	:class="[$style.root, $style.muted, { [$style.normal]: normal, [$style.noStyle]: noStyle }]"
 	:title="alt"
-	draggable="false"
-	style="-webkit-user-drag: none;"
+	:aria-label="alt"
+	role="img"
 	@click="onClick"
-/>
+></span>
 <img
 	v-else-if="(errored && fallbackToImage) || (recap && (errored || !url))"
 	:class="[$style.root, { [$style.normal]: normal, [$style.noStyle]: noStyle }]"
@@ -309,5 +308,22 @@ onUnmounted(() => {
 
 .noStyle {
 	height: auto !important;
+}
+
+.muted {
+	display: inline-block;
+	aspect-ratio: 1 / 1;
+
+	&:not(.noStyle) {
+		width: 2em;
+	}
+
+	&.normal:not(.noStyle) {
+		width: 1.25em;
+	}
+
+	&:hover {
+		transform: none;
+	}
 }
 </style>
