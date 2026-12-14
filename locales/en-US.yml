@@ -4290,6 +4290,7 @@ _noteVisibilityLimit:
 showRemoteAvatarDecorations: "Show remote users’ avatar decorations"
 
 deidentifyMutedUsers: "De-identify muted users"
+hideMutedUsersFromReactions: "Hide muted users from reaction lists"
 
 changeVisibility: "Change visibility"
 

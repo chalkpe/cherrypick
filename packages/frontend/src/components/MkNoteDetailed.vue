@@ -322,7 +322,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<MkPagination v-if="reactionTabType" :key="reactionTabType" :paginator="reactionsPaginator" :pullToRefresh="false" :forceDisableInfiniteScroll="true">
 						<template #default="{ items }">
 							<div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(270px, 1fr)); grid-gap: 12px;">
-								<MkA v-for="item in items" :key="item.id" :to="userPage(item.user)">
+								<MkA v-for="item in items.filter(x => isVisibleReactionUser(x.user))" :key="item.id" :to="userPage(item.user)">
 									<MkUserCardMini :user="item.user" :withChart="false"/>
 								</MkA>
 							</div>
@@ -378,6 +378,7 @@ import MkNoteSub from '@/components/MkNoteSub.vue';
 import MkNoteSimple from '@/components/MkNoteSimple.vue';
 import MkReactionsViewer from '@/components/MkReactionsViewer.vue';
 import MkReactionsViewerDetails from '@/components/MkReactionsViewer.details.vue';
+import { hasReactionUsersToShow, isVisibleReactionUser } from '@/utility/reaction-users.js';
 import MkMediaList from '@/components/MkMediaList.vue';
 import MkCwButton from '@/components/MkCwButton.vue';
 import MkPoll from '@/components/MkPoll.vue';
@@ -600,7 +601,7 @@ if (appearNote.reactionAcceptance === 'likeOnly') {
 
 		const users = reactions.map(x => x.user);
 
-		if (users.length < 1) return;
+		if (!hasReactionUsersToShow(users, $appearNote.reactionCount)) return;
 
 		const { dispose } = os.popup(MkReactionsViewerDetails, {
 			showing,

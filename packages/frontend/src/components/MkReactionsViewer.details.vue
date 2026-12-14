@@ -15,7 +15,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<MkAvatar :class="$style.avatar" :user="u"/>
 				<MkUserName :user="u" :nowrap="true"/>
 			</div>
-			<div v-if="moreCount > 0" :class="$style.more">+{{ moreCount }}</div>
+			<div v-if="count > 10" :class="$style.more">+{{ count - 10 }}</div>
 		</div>
 	</div>
 </MkTooltip>
@@ -27,6 +27,8 @@ import * as Misskey from 'cherrypick-js';
 import { getEmojiName } from '@@/js/emojilist.js';
 import MkTooltip from './MkTooltip.vue';
 import MkReactionIcon from '@/components/MkReactionIcon.vue';
+import { prefer } from '@/preferences.js';
+import { hasReactionUsersToShow, isVisibleReactionUser } from '@/utility/reaction-users.js';
 
 const props = defineProps<{
 	showing: boolean;
@@ -40,10 +42,8 @@ const emit = defineEmits<{
 	(ev: 'closed'): void;
 }>();
 
-const visibleUsers = computed(() => props.users.filter(u => !('isMuted' in u && u.isMuted === true)));
-const hiddenCount = computed(() => props.users.length - visibleUsers.value.length);
-const moreCount = computed(() => Math.max(0, props.count - hiddenCount.value - visibleUsers.value.length));
-const hasUsers = computed(() => visibleUsers.value.length > 0 || moreCount.value > 0);
+const visibleUsers = computed(() => props.users.filter(isVisibleReactionUser));
+const hasUsers = computed(() => !prefer.r.hideMutedUsersFromReactions.value || hasReactionUsersToShow(props.users, props.count));
 
 function getReactionName(reaction: string): string {
 	const trimLocal = reaction.replace('@.', '');

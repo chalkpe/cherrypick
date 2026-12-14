@@ -298,6 +298,10 @@ export const PREF_DEF = definePreferences({
 		accountDependent: true,
 		default: true,
 	},
+	hideMutedUsersFromReactions: {
+		accountDependent: true,
+		default: false,
+	},
 	mutedAvatarDecorationUsers: {
 		accountDependent: true,
 		default: [] as string[],
