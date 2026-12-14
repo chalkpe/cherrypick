@@ -256,6 +256,8 @@ describe('Bulk emoji mute', () => {
 		['コロン1文字', ':', [], [':']],
 		['解釈できない断片', 'abc foo, :: :@example.com: 1 #', [], ['abc', 'foo,', '::', ':@example.com:', '1', '#']],
 		['解釈できる部分と断片', 'abc:foo:,😀xyz', [':foo:', '😀'], ['abc', ',', 'xyz']],
+		['キー直後の肌の色修飾子', ':foo:🏽x', [':foo:'], ['🏽x']],
+		['キー直後の異体字セレクタ', ':foo:\uFE0Fx', [':foo:'], ['\uFE0Fx']],
 	])('parseBulkEmojiMuteKeys: %s', (_, input, toAdd, unrecognized) => {
 		expect(parseBulkEmojiMuteKeys(input)).toEqual({ toAdd, unrecognized });
 	});

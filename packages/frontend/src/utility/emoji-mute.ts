@@ -65,13 +65,22 @@ export function parseBulkEmojiMuteKeys(input: string, existing: readonly string[
 	const unrecognized: string[] = [];
 
 	for (const token of input.split(/\s+/)) {
+		const segments = graphemeSegmenter.segment(token);
 		let fragment = '';
 		let index = 0;
 		while (index < token.length) {
-			const part = matchCustomEmojiAt(token, index) ?? graphemeSegmenter.segment(token).containing(index)!.segment;
+			let part = matchCustomEmojiAt(token, index);
+			// 直前のキーの `:` に結合文字が続くと、書記素クラスタは index より前から始まる
+			let isClusterRest = false;
+			if (part == null) {
+				const grapheme = segments.containing(index)!;
+				part = token.slice(index, grapheme.index + grapheme.segment.length);
+				isClusterRest = grapheme.index < index;
+			}
 			index += part.length;
 
-			const key = normalizeEmojiMuteKey(part);
+			// クラスタの残りは単独の絵文字として扱わず、入力欄に残す
+			const key = isClusterRest ? null : normalizeEmojiMuteKey(part);
 			if (key == null) {
 				fragment += part;
 				continue;
