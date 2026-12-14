@@ -30,9 +30,9 @@ SPDX-License-Identifier: AGPL-3.0-only
     <MkFolder accessible>
      <template #icon><i class="ti ti-phone"></i></template>
      <template #label>{{ i18n.ts._voiceRelay.livekitTitle }}</template>
-     <template v-if="livekitForm.savedState.source === 'yaml'" #suffix>{{ i18n.ts._voiceRelay.sourceYaml }}</template>
-     <template v-else-if="livekitForm.savedState.source === 'custom'" #suffix>{{ i18n.ts._voiceRelay.sourceCustom }}</template>
-     <template v-else #suffix>{{ i18n.ts._voiceRelay.sourceDisabled }}</template>
+     <template v-if="livekitForm.savedState.source === 'yaml'" #suffix>{{ i18n.ts._voiceRelay.sourceYamlShort }}</template>
+     <template v-else-if="livekitForm.savedState.source === 'custom'" #suffix>{{ i18n.ts._voiceRelay.sourceCustomShort }}</template>
+     <template v-else #suffix>{{ i18n.ts._voiceRelay.sourceDisabledShort }}</template>
      <template v-if="livekitForm.modified.value" #footer><MkFormFooter :form="livekitForm"/></template>
      <div class="_gaps">
       <MkInfo>{{ i18n.ts._voiceRelay.livekitDescription }}</MkInfo>
