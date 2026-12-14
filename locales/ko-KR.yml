@@ -4491,3 +4491,5 @@ _annualRecap:
   reactions: "자주 쓴 리액션"
   unavailable: "12월 10일부터 31일까지(UTC) 열 수 있어요."
   empty: "올해 집계할 활동이 없어요."
+  includeFollowers: "팔로워 공개 노트 포함"
+  includeFollowersWarning: "켜면 공유 이미지에 팔로워 공개 노트 내용이 함께 표시될 수 있어요."

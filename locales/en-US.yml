@@ -4485,3 +4485,5 @@ _annualRecap:
   reactions: "My top reactions"
   unavailable: "Available December 10–31 (UTC)."
   empty: "No activity to show this year."
+  includeFollowers: "Include followers-only notes"
+  includeFollowersWarning: "When enabled, content from followers-only notes may appear in the shared image."

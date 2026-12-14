@@ -4622,3 +4622,5 @@ _annualRecap:
   reactions: "よく使ったリアクション"
   unavailable: "12月10日から31日まで（UTC）利用できます。"
   empty: "今年の集計対象の活動はありません。"
+  includeFollowers: "フォロワー限定ノートを含める"
+  includeFollowersWarning: "オンにすると、共有画像にフォロワー限定ノートの内容が含まれる場合があります。"
