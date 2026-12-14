@@ -81,11 +81,17 @@ function add(ev: PointerEvent) {
 
 function addMultiple() {
 	const current = prefer.r.mutingEmojis.value;
-	const toAdd = parseBulkEmojiMuteKeys(bulkEmojis.value, current);
+	const { toAdd, unrecognized } = parseBulkEmojiMuteKeys(bulkEmojis.value, current);
 	if (toAdd.length > 0) {
 		prefer.commit('mutingEmojis', [...current, ...toAdd]);
 	}
-	bulkEmojis.value = '';
+	bulkEmojis.value = unrecognized.join(' ');
+	if (unrecognized.length > 0) {
+		os.alert({
+			type: 'warning',
+			text: i18n.ts._emojiMute.unrecognizedItems,
+		});
+	}
 }
 
 function onEmojiClick(ev: PointerEvent, emoji: string) {

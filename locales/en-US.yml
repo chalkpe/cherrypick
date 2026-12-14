@@ -2954,6 +2954,7 @@ _emojiMute:
   addMultiple: "Add multiple"
   addMultipleDescription: "Enter emoji keys (:name:, :name@host:, or Unicode emoji) separated by spaces or line breaks."
   addMultiplePlaceholder: ":emoji: :emoji@example.com: 😀"
+  unrecognizedItems: "Unrecognized items were not added. Check what is left in the input field."
 _theme:
   explore: "Explore Themes"
   install: "Install a theme"

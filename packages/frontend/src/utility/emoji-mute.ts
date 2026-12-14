@@ -5,6 +5,8 @@
 
 import { computed, toValue } from 'vue';
 import type { MaybeRefOrGetter } from 'vue';
+import * as mfm from 'mfm-js';
+import { getUnicodeEmojiOrNull } from '@@/js/emojilist.js';
 import { normalizeCustomEmojiName } from '@@/js/emoji-name.js';
 import { prefer } from '@/preferences.js';
 
@@ -31,27 +33,61 @@ export function extractCustomEmojiHost (name:string) {
 	return host;
 }
 
-export function normalizeEmojiMuteKey(emoji: string): string | null {
-	const trimmed = emoji.trim();
-	if (trimmed === '') return null;
-	if (trimmed.startsWith(':') && trimmed.endsWith(':')) {
-		const name = extractCustomEmojiName(trimmed);
-		if (name === '') return null;
-		return makeEmojiMuteKey({ name, host: extractCustomEmojiHost(trimmed) });
-	}
-	return trimmed;
+// `:name:` または `:name@host:` 形式 (sticky なので lastIndex の位置からのみ一致する)
+const customEmojiKeyRegex = /:[\w+-]+(?:@[\w.-]+)?:/y;
+const graphemeSegmenter = new Intl.Segmenter();
+
+function matchCustomEmojiAt(text: string, index: number): string | null {
+	customEmojiKeyRegex.lastIndex = index;
+	return customEmojiKeyRegex.exec(text)?.[0] ?? null;
 }
 
-export function parseBulkEmojiMuteKeys(input: string, existing: readonly string[] = []): string[] {
-	const seen = new Set(existing.map(key => normalizeEmojiMuteKey(key) ?? key));
+function normalizeCustomEmojiMuteKey(emoji: string): string | null {
+	if (matchCustomEmojiAt(emoji, 0) !== emoji) return null;
+	return makeEmojiMuteKey({ name: extractCustomEmojiName(emoji), host: extractCustomEmojiHost(emoji) });
+}
+
+function toUnicodeEmojiMuteKey(char: string): string | null {
+	// MFMが1つの絵文字と解釈する文字列は、MkEmojiがそのまま受け取るので表記を変えない
+	const nodes = mfm.parseSimple(char);
+	if (nodes.length === 1 && nodes[0].type === 'unicodeEmoji' && nodes[0].props.emoji === char) return char;
+	return getUnicodeEmojiOrNull(char)?.char ?? null;
+}
+
+export function normalizeEmojiMuteKey(emoji: string): string | null {
+	const trimmed = emoji.trim();
+	return normalizeCustomEmojiMuteKey(trimmed) ?? toUnicodeEmojiMuteKey(trimmed);
+}
+
+export function parseBulkEmojiMuteKeys(input: string, existing: readonly string[] = []): { toAdd: string[]; unrecognized: string[] } {
+	const seen = new Set(existing.map(key => normalizeCustomEmojiMuteKey(key) ?? key));
 	const toAdd: string[] = [];
+	const unrecognized: string[] = [];
+
 	for (const token of input.split(/\s+/)) {
-		const key = normalizeEmojiMuteKey(token);
-		if (key == null || seen.has(key)) continue;
-		seen.add(key);
-		toAdd.push(key);
+		let fragment = '';
+		let index = 0;
+		while (index < token.length) {
+			const part = matchCustomEmojiAt(token, index) ?? graphemeSegmenter.segment(token).containing(index)!.segment;
+			index += part.length;
+
+			const key = normalizeEmojiMuteKey(part);
+			if (key == null) {
+				fragment += part;
+				continue;
+			}
+			if (fragment !== '') {
+				unrecognized.push(fragment);
+				fragment = '';
+			}
+			if (seen.has(key)) continue;
+			seen.add(key);
+			toAdd.push(key);
+		}
+		if (fragment !== '') unrecognized.push(fragment);
 	}
-	return toAdd;
+
+	return { toAdd, unrecognized };
 }
 
 export function mute(emoji: string) {

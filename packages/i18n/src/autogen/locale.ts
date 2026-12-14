@@ -11546,6 +11546,10 @@ export interface Locale extends ILocale {
          * :emoji: :emoji@example.com: 😀
          */
         "addMultiplePlaceholder": string;
+        /**
+         * 認識できない項目は追加されませんでした。入力欄に残っている内容を確認してください。
+         */
+        "unrecognizedItems": string;
     };
     "_theme": {
         /**
