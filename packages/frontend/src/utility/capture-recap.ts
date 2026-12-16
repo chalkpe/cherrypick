@@ -71,7 +71,9 @@ export async function captureRecap(card: HTMLElement): Promise<Blob> {
 	await Promise.all(Array.from(card.querySelectorAll('img'), async image => {
 		const source = image.currentSrc || image.src;
 		const url = new URL(source || '/client-assets/dummy.png', window.location.href);
-		const rect = image.getBoundingClientRect();
+		// MkImgWithBlurhash keeps an image hidden until it has decoded, and a hidden image
+		// measures 0×0. Size it by the box it will fill, or it is frozen at the minimum size.
+		const rect = (image.style.display === 'none' ? image.parentElement! : image).getBoundingClientRect();
 		const localUrl = url.origin === window.location.origin ? url.href : getProxiedImageUrl(url.href, undefined, true);
 		const data = await freezeImage(localUrl, Math.max(rect.width * 2, 128), Math.max(rect.height * 2, 128))
 			.catch(() => placeholder);
