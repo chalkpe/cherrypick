@@ -10,7 +10,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<template #label>{{ labels.includeFollowers }}</template>
 	</MkSwitch>
 	<MkInfo v-if="includeFollowers" warn>{{ labels.includeFollowersWarning }}</MkInfo>
-	<MkLoading v-if="busy"/>
+	<MkLoading v-if="busy" compositor/>
 	<MkButton v-if="failed" @click="load">{{ i18n.ts.retry }}</MkButton>
 	<p v-if="result && !result.available">{{ labels.unavailable }}</p>
 	<p v-else-if="stats && !hasActivity">{{ labels.empty }}</p>

@@ -71,7 +71,9 @@ export async function captureRecap(card: HTMLElement): Promise<Blob> {
 	await Promise.all(Array.from(card.querySelectorAll('img'), async image => {
 		const source = image.currentSrc || image.src;
 		const url = new URL(source || '/client-assets/dummy.png', window.location.href);
-		const rect = image.getBoundingClientRect();
+		// MkImgWithBlurhash keeps an image hidden until it has decoded, and a hidden image
+		// measures 0×0. Size it by the box it will fill, or it is frozen at the minimum size.
+		const rect = (image.style.display === 'none' ? image.parentElement! : image).getBoundingClientRect();
 		const localUrl = url.origin === window.location.origin ? url.href : getProxiedImageUrl(url.href, undefined, true);
 		const data = await freezeImage(localUrl, Math.max(rect.width * 2, 128), Math.max(rect.height * 2, 128))
 			.catch(() => placeholder);
@@ -81,6 +83,10 @@ export async function captureRecap(card: HTMLElement): Promise<Blob> {
 	}));
 	// Keep failed or cross-origin frames out of html-to-image's unguarded video draw.
 	await Promise.allSettled(Array.from(card.querySelectorAll('video'), freezeVideo));
+	// html-to-image copies this attribute into the SVG, and WebKit leaves an asynchronously
+	// decoded image out of the paint that requests it. On a slow device no later paint
+	// comes in time, so the avatar, attachments and emoji would be missing from the output.
+	for (const image of card.querySelectorAll('img')) image.decoding = 'sync';
 	// The theme declares multiple CJK families and weights. Embedding every fallback
 	// face can exceed WebKit's SVG decoder limit even on a short card.
 	const fontCSS = new CSSStyleSheet();
@@ -97,7 +103,10 @@ export async function captureRecap(card: HTMLElement): Promise<Blob> {
 	const { width, height } = card.getBoundingClientRect();
 	if (!width || !height) throw new Error('The recap card has no visible area');
 	const svg = new Image();
-	svg.src = await toSvg(card, { width, height, fontEmbedCSS, imagePlaceholder: placeholder, filter: node => !(node instanceof HTMLVideoElement) });
+	// An image can swap back from its data URL to a proxied URL while others are still loading
+	// (animations stop after a few seconds), and proxied URLs differ only by query string.
+	// html-to-image drops the query from its page-wide cache key unless told otherwise.
+	svg.src = await toSvg(card, { width, height, fontEmbedCSS, includeQueryParams: true, imagePlaceholder: placeholder, filter: node => !(node instanceof HTMLVideoElement) });
 	await svg.decode();
 	const canvas = window.document.createElement('canvas');
 	canvas.width = 1080;
