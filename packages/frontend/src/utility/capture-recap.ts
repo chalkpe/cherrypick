@@ -97,7 +97,10 @@ export async function captureRecap(card: HTMLElement): Promise<Blob> {
 	const { width, height } = card.getBoundingClientRect();
 	if (!width || !height) throw new Error('The recap card has no visible area');
 	const svg = new Image();
-	svg.src = await toSvg(card, { width, height, fontEmbedCSS, imagePlaceholder: placeholder, filter: node => !(node instanceof HTMLVideoElement) });
+	// An image can swap back from its data URL to a proxied URL while others are still loading
+	// (animations stop after a few seconds), and proxied URLs differ only by query string.
+	// html-to-image drops the query from its page-wide cache key unless told otherwise.
+	svg.src = await toSvg(card, { width, height, fontEmbedCSS, includeQueryParams: true, imagePlaceholder: placeholder, filter: node => !(node instanceof HTMLVideoElement) });
 	await svg.decode();
 	const canvas = window.document.createElement('canvas');
 	canvas.width = 1080;
