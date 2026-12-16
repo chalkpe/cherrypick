@@ -83,6 +83,10 @@ export async function captureRecap(card: HTMLElement): Promise<Blob> {
 	}));
 	// Keep failed or cross-origin frames out of html-to-image's unguarded video draw.
 	await Promise.allSettled(Array.from(card.querySelectorAll('video'), freezeVideo));
+	// html-to-image copies this attribute into the SVG, and WebKit leaves an asynchronously
+	// decoded image out of the paint that requests it. On a slow device no later paint
+	// comes in time, so the avatar, attachments and emoji would be missing from the output.
+	for (const image of card.querySelectorAll('img')) image.decoding = 'sync';
 	// The theme declares multiple CJK families and weights. Embedding every fallback
 	// face can exceed WebKit's SVG decoder limit even on a short card.
 	const fontCSS = new CSSStyleSheet();
