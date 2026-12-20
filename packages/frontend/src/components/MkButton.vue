@@ -106,6 +106,9 @@ function calcCircleScale(boxW: number, boxH: number, circleCenterX: number, circ
 }
 
 function onMousedown(evt: MouseEvent): void {
+	// 振動フィードバックは「アニメーションを減らす」設定とは無関係なので、波紋の判定より先に必ず一度だけ鳴らす
+	haptic();
+
 	if (!prefer.s.animation) return;
 
 	const target = evt.target! as HTMLElement;
@@ -113,10 +116,7 @@ function onMousedown(evt: MouseEvent): void {
 
 	// 波紋の入れ物がまだ無い (参照が未設定) ことがあり、その場合は波紋だけ省く。クリック自体は @click で別に処理される
 	const ripplesEl = ripples.value;
-	if (ripplesEl == null) {
-		haptic();
-		return;
-	}
+	if (ripplesEl == null) return;
 
 	const ripple = window.document.createElement('div');
 	ripple.classList.add(ripplesEl.dataset.childrenClass!);
@@ -129,8 +129,6 @@ function onMousedown(evt: MouseEvent): void {
 	const circleCenterY = evt.clientY - rect.top;
 
 	const scale = calcCircleScale(target.clientWidth, target.clientHeight, circleCenterX, circleCenterY);
-
-	haptic();
 
 	ripple.animate({
 		transform: ['scale(1)', `scale(${scale / 2})`],
