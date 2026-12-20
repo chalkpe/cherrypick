@@ -476,9 +476,9 @@ if (replyTargetNote.value && ['home', 'followers', 'specified'].includes(replyTa
 	if (visibility.value === 'specified') {
 		if (replyTargetNote.value.visibleUserIds) {
 			const revision = recipientsRevision;
-			misskeyApi('users/show', {
-				userIds: replyTargetNote.value.visibleUserIds.filter(uid => uid !== $i.id && uid !== replyTargetNote.value?.userId),
-			}).then(users => {
+			fetchUsersByIds(
+				replyTargetNote.value.visibleUserIds.filter(uid => uid !== $i.id && uid !== replyTargetNote.value?.userId),
+			).then(users => {
 				if (recipientsRevision !== revision) return;
 				users.forEach(u => pushVisibleUser(u));
 			});
@@ -1832,7 +1832,7 @@ onMounted(() => {
 			}
 			if (init.visibleUserIds) {
 				const revision = recipientsRevision;
-				misskeyApi('users/show', { userIds: init.visibleUserIds }).then(users => {
+				fetchUsersByIds(init.visibleUserIds).then(users => {
 					if (recipientsRevision !== revision) return;
 					users.forEach(u => pushVisibleUser(u));
 				});

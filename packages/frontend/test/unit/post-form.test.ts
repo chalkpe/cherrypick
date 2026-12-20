@@ -376,6 +376,86 @@ describe.each([
 		assert.deepPropertyVal(request?.[1], 'visibleUserIds', visibleUserIds);
 	});
 
+	// 실제 서버와 같이 101 건 이상의 userIds 지정을 거부하는 users/show 흉내
+	function mockUsersShowWithLimit() {
+		vi.mocked(misskeyApi).mockImplementation((endpoint, params) => {
+			if (endpoint === 'users/show' && params && 'userIds' in params) {
+				const userIds = params.userIds as string[];
+				if (userIds.length > 100) return Promise.reject(new Error('TOO_MANY_USER_IDS'));
+				return Promise.resolve(userIds.map(id => ({ id, username: id, host: null })));
+			}
+			return new Promise(() => {});
+		});
+	}
+
+	test('fills every recipient when replying to a specified note with more than 100 recipients', async () => {
+		mockUsersShowWithLimit();
+		const others = Array.from({ length: 248 }, (_, i) => `recipient-${i}`);
+		const reply = {
+			id: 'note-1',
+			createdAt: '1970-01-01T00:00:00.000Z',
+			userId: 'author',
+			user: { id: 'author', username: 'author', host: null },
+			text: null,
+			cw: null,
+			visibility: 'specified',
+			visibleUserIds: ['author', 'me', ...others],
+			files: [],
+			reactions: {},
+			reactionEmojis: {},
+			emojis: {},
+		} as unknown as Misskey.entities.Note;
+		const form = render(component, {
+			props: { autofocus: false, initialVisibility: 'public', initialLocalOnly: false, reply },
+			global: { directives: { ...directives, panel: {} }, components },
+		});
+		const textarea = form.container.querySelector('textarea')!;
+		await fireEvent.update(textarea, 'Reply');
+		await waitFor(() => {
+			const lookups = vi.mocked(misskeyApi).mock.calls.filter(([endpoint]) => endpoint === 'users/show');
+			assert.isAbove(lookups.length, 1);
+			assert.isTrue(lookups.every(([, params]) => (params as { userIds: string[] }).userIds.length <= 100));
+		});
+		await nextTick();
+		await fireEvent.click(form.container.querySelector('textarea')!);
+		await waitFor(() => assert.exists(form.container.querySelector(submitSelector)));
+		await fireEvent.click(form.container.querySelector<HTMLButtonElement>(submitSelector)!);
+		const request = vi.mocked(misskeyApi).mock.calls.find(([endpoint]) => endpoint === 'notes/create');
+		assert.sameMembers((request?.[1] as { visibleUserIds: string[] }).visibleUserIds, ['author', ...others]);
+	});
+
+	test('restores every recipient of an initial specified note with more than 100 recipients', async () => {
+		mockUsersShowWithLimit();
+		const visibleUserIds = Array.from({ length: 250 }, (_, i) => `recipient-${i}`);
+		const initialNote = {
+			id: 'note-1',
+			createdAt: '1970-01-01T00:00:00.000Z',
+			userId: 'me',
+			text: 'Rewrite',
+			cw: null,
+			visibility: 'specified',
+			localOnly: false,
+			visibleUserIds,
+			files: [],
+			reactionAcceptance: null,
+		} as unknown as Misskey.entities.Note;
+		const form = render(component, {
+			props: { autofocus: false, initialVisibility: 'specified', initialLocalOnly: false, initialNote },
+			global: { directives: { ...directives, panel: {} }, components },
+		});
+		await waitFor(() => {
+			const lookups = vi.mocked(misskeyApi).mock.calls.filter(([endpoint]) => endpoint === 'users/show');
+			assert.isAbove(lookups.length, 1);
+			assert.isTrue(lookups.every(([, params]) => (params as { userIds: string[] }).userIds.length <= 100));
+		});
+		await nextTick();
+		await fireEvent.click(form.container.querySelector('textarea')!);
+		await waitFor(() => assert.exists(form.container.querySelector(submitSelector)));
+		await fireEvent.click(form.container.querySelector<HTMLButtonElement>(submitSelector)!);
+		const request = vi.mocked(misskeyApi).mock.calls.find(([endpoint]) => endpoint === 'notes/create');
+		assert.sameMembers((request?.[1] as { visibleUserIds: string[] }).visibleUserIds, visibleUserIds);
+	});
+
 	test('opens a legacy local draft with its attachment account selected', async () => {
 		const alternate = { ...fakeMe, id: 'alternate' } as unknown as Misskey.entities.MeDetailed;
 		vi.spyOn(accounts, 'getAccounts').mockReturnValue([{ host: 'local.test', id: alternate.id, username: alternate.username, token: 'selected-session' }]);
