@@ -46,24 +46,16 @@ export const useWidgetPropsManager = <F extends FormWithDefault>(
 	save: () => void;
 	configure: () => void;
 } => {
-	const widgetProps = reactive((() => {
-		const np = getDefaultFormValues(propsDef);
-		if (props.widget?.data != null) {
-			for (const key of Object.keys(props.widget.data) as (keyof F)[]) {
-				np[key] = props.widget.data[key] as GetFormResultType<F>[typeof key];
-			}
-		}
-		return np;
-	})());
+	const widgetProps = reactive(getDefaultFormValues(propsDef));
 
-	watch(() => props.widget?.data, (to) => {
-		if (to == null) return;
+	watch(() => props.widget?.data, (data) => {
 		for (const key of Object.keys(propsDef)) {
+			const value: any = (data as any)?.[key];
 			// 데이터에 없는 설정은 처음 그릴 때처럼 기본값을 쓴다. 값이 같으면 다시 넣지 않아야 참조를 감시하는 쪽이 다시 동작하지 않는다.
-			const next: any = Object.hasOwn(to, key) ? (to as any)[key] : propsDef[key].default;
+			const next: any = value === undefined ? propsDef[key].default : value;
 			if (!deepEqual((widgetProps as any)[key], next)) (widgetProps as any)[key] = next;
 		}
-	}, { deep: true });
+	}, { deep: true, immediate: true });
 
 	const save = throttle(3000, () => {
 		emit('updateProps', widgetProps as GetFormResultType<F>);

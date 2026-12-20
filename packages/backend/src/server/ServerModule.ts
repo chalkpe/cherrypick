@@ -4,8 +4,8 @@
  */
 
 import { Module } from '@nestjs/common';
-import { EndpointsModule } from '@/server/api/EndpointsModule.js';
 import { CoreModule } from '@/core/CoreModule.js';
+import { ServerStatsService } from '@/daemons/ServerStatsService.js';
 import { ApiCallService } from './api/ApiCallService.js';
 import { FileServerService } from './FileServerService.js';
 import { HealthServerService } from './HealthServerService.js';
@@ -59,7 +59,6 @@ import { BubbleTimelineChannel } from './api/stream/channels/bubble-timeline.js'
 
 @Module({
 	imports: [
-		EndpointsModule,
 		CoreModule,
 	],
 	providers: [
@@ -80,6 +79,8 @@ import { BubbleTimelineChannel } from './api/stream/channels/bubble-timeline.js'
 		MainStreamConnection,
 		ApiCallService,
 		ApiLoggerService,
+		// admin/update-meta が ModuleRef 経由で取得する
+		ServerStatsService,
 		ApiServerService,
 		AuthenticateService,
 		RateLimiterService,
