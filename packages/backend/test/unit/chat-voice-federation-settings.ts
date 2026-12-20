@@ -18,7 +18,6 @@ import { VoiceBackendService } from '@/core/VoiceBackendService.js';
 import { UtilityService } from '@/core/UtilityService.js';
 import { FederatedInstanceService } from '@/core/FederatedInstanceService.js';
 import { GlobalEventService } from '@/core/GlobalEventService.js';
-import { ServerStatsService } from '@/daemons/ServerStatsService.js';
 
 const admin = { id: 'admin', host: null } as MiLocalUser;
 
@@ -74,7 +73,6 @@ describe('remote voice call setting', () => {
 				{ provide: MetaService, useValue: metaService },
 				{ provide: ModerationLogService, useValue: { log: vi.fn() } },
 				{ provide: VoiceBackendService, useValue: {} },
-				{ provide: ServerStatsService, useValue: { start: vi.fn(), dispose: vi.fn() } },
 			],
 		}).compile();
 		const endpoint = module.get(UpdateMetaEndpoint);
