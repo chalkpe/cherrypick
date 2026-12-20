@@ -61,7 +61,7 @@ describe('FetchInstanceMetadataService', () => {
 			})
 			.useMocker((token) => {
 				if (token === HttpRequestService) {
-					return { getJson: vi.fn(), getHtml: vi.fn(), send: vi.fn() };
+					return { getJson: vi.fn(), send: vi.fn() };
 				} else if (token === FederatedInstanceService) {
 					return { fetchOrRegister: vi.fn(), update: vi.fn() };
 				} else if (token === DI.redis) {
@@ -150,7 +150,7 @@ describe('FetchInstanceMetadataService', () => {
 		['nothing', undefined, false],
 	])('Records whether the instance advertises avatar decorations (%s)', async (_, metadata, expected) => {
 		federatedInstanceService.fetchOrRegister.mockResolvedValue({ infoUpdatedAt: null } as any);
-		httpRequestService.getHtml.mockRejectedValue(new Error('Not Found'));
+		httpRequestService.send.mockRejectedValue(new Error('Not Found'));
 		httpRequestService.getJson.mockImplementation(async (url: string) => {
 			if (url === 'https://example.com/.well-known/nodeinfo') {
 				return { links: [{ rel: 'http://nodeinfo.diaspora.software/ns/schema/2.1', href: 'https://example.com/nodeinfo/2.1' }] };
@@ -163,6 +163,9 @@ describe('FetchInstanceMetadataService', () => {
 
 		await fetchInstanceMetadataService.fetchInstanceMetadata({ id: 'instance1', host: 'example.com' } as any);
 
+		// HTML 取得 (send) が失敗しても nodeinfo だけで判定できることを、実際に send が呼ばれた上で確認する
+		expect(httpRequestService.send).toHaveBeenCalledWith('https://example.com', expect.objectContaining({ method: 'GET' }));
+		await expect(httpRequestService.send.mock.results[0].value).rejects.toThrow('Not Found');
 		expect(federatedInstanceService.update).toHaveBeenCalledWith('instance1', expect.objectContaining({ softwareName: 'mastodon', supportsAvatarDecorations: expected }));
 	});
 });

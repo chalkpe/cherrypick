@@ -8,6 +8,7 @@ process.env.NODE_ENV = 'test';
 import * as assert from 'assert';
 import { beforeAll, beforeEach, describe, test } from 'vitest';
 import { inspect } from 'node:util';
+import { getElementById, textContent } from 'domutils';
 import { api, failedApiCall, initTestDb, origin, post, role, signup, simpleGet, successfulApiCall, uploadFile } from '../utils.js';
 import type * as misskey from 'cherrypick-js';
 import { DEFAULT_POLICIES } from '@/core/RoleService.js';
@@ -684,7 +685,7 @@ describe('ユーザー', () => {
 		for (const [source, movedTo] of [[localSource, target.id], [localMissing, null]] as const) {
 			const html = await simpleGet(`/@${source.username}`, 'text/html');
 			assert.strictEqual(html.status, 200);
-			const { user } = JSON.parse(html.body.querySelector('#cherrypick_clientCtx').textContent);
+			const { user } = JSON.parse(textContent(getElementById('cherrypick_clientCtx', html.body)!));
 			assert.strictEqual(user.id, source.id);
 			assert.strictEqual(user.movedTo, movedTo);
 		}
