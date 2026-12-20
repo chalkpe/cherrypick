@@ -13,7 +13,7 @@ vi.mock('@/utility/haptic.js', () => ({ haptic }));
 
 beforeEach(() => {
 	haptic.mockReset();
-	// happy-dom には Element.animate が無い。波紋が終了して消えないよう finished は解決しない
+	// happy-dom에는 Element.animate가 없다. 물결 요소가 끝나서 사라지지 않도록 finished는 해결하지 않는다
 	Element.prototype.animate = vi.fn(() => ({ finished: new Promise(() => {}) })) as unknown as typeof Element.prototype.animate;
 });
 

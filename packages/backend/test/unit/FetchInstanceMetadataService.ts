@@ -163,7 +163,7 @@ describe('FetchInstanceMetadataService', () => {
 
 		await fetchInstanceMetadataService.fetchInstanceMetadata({ id: 'instance1', host: 'example.com' } as any);
 
-		// HTML 取得 (send) が失敗しても nodeinfo だけで判定できることを、実際に send が呼ばれた上で確認する
+		// HTML 조회(send)가 실패해도 nodeinfo만으로 판정할 수 있음을, 실제로 send가 호출된 상태에서 확인한다
 		expect(httpRequestService.send).toHaveBeenCalledWith('https://example.com', expect.objectContaining({ method: 'GET' }));
 		await expect(httpRequestService.send.mock.results[0].value).rejects.toThrow('Not Found');
 		expect(federatedInstanceService.update).toHaveBeenCalledWith('instance1', expect.objectContaining({ softwareName: 'mastodon', supportsAvatarDecorations: expected }));

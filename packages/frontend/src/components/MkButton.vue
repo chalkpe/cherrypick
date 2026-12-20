@@ -106,7 +106,7 @@ function calcCircleScale(boxW: number, boxH: number, circleCenterX: number, circ
 }
 
 function onMousedown(evt: MouseEvent): void {
-	// 振動フィードバックは「アニメーションを減らす」設定とは無関係なので、波紋の判定より先に必ず一度だけ鳴らす
+	// 진동 피드백은 '애니메이션 줄이기' 설정과 무관하므로 물결 효과 판정보다 먼저 반드시 한 번만 울린다
 	haptic();
 
 	if (!prefer.s.animation) return;
