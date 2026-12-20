@@ -62,7 +62,7 @@ describe('DriveService', () => {
 				await expect(driveService['save'](new MiDriveFile(), 'path', 'test.png', 'image/png', 'hash', 42))
 					.rejects.toThrow('thumbnail failed');
 				expect(upload.mock.calls[0][2]).toEqual({ path: 'path', size: 42 });
-				expect(remove).toHaveBeenCalledExactlyOnceWith(upload.mock.calls[0][1].Key);
+				expect(remove).toHaveBeenCalledExactlyOnceWith(upload.mock.calls[0][1].Key, false);
 				expect(insert).not.toHaveBeenCalled();
 			} finally {
 				meta.useObjectStorage = previous;

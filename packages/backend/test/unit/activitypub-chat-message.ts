@@ -430,7 +430,8 @@ async function postToInbox(
 	const request = {
 		raw: { method: 'POST', url: '/inbox', httpVersion: '1.1', headers },
 		headers,
-		rawBody: Buffer.from(body),
+		// Fastifyの本物のリクエストと同様に、原本のバイト列はリクエストデコレーター経由で渡す
+		getDecorator: () => Buffer.from(body),
 		body: JSON.parse(body),
 	};
 	let status: number | undefined;
