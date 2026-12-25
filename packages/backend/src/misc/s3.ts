@@ -38,12 +38,13 @@ export function createClient(meta: MiMeta, httpRequestService: HttpRequestServic
 	const objectStorageSecretKey = useRemoteObjectStorage ? meta.remoteObjectStorageSecretKey : meta.objectStorageSecretKey;
 	const objectStorageRegion = useRemoteObjectStorage ? meta.remoteObjectStorageRegion : meta.objectStorageRegion;
 	const objectStorageS3ForcePathStyle = useRemoteObjectStorage ? meta.remoteObjectStorageS3ForcePathStyle : meta.objectStorageS3ForcePathStyle;
+	const objectStorageUseProxy = useRemoteObjectStorage ? meta.remoteObjectStorageUseProxy : meta.objectStorageUseProxy;
 
 	const u = objectStorageEndpoint
 		? `${objectStorageUseSSL ? 'https' : 'http'}://${objectStorageEndpoint}`
 		: `${objectStorageUseSSL ? 'https' : 'http'}://example.com`; // dummy url to select http(s) agent
 
-	const agent = httpRequestService.getAgentByUrl(new URL(u), !objectStorageUseSSL, true);
+	const agent = httpRequestService.getAgentByUrl(new URL(u), !objectStorageUseProxy, true);
 	const handlerOption: NodeHttpHandlerOptions = {};
 	if (objectStorageUseSSL) {
 		handlerOption.httpsAgent = agent as https.Agent;

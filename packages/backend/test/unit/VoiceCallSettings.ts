@@ -11,7 +11,7 @@ function fixture() {
 	const current = { voiceCallLivekitSource: 'custom', voiceCallLivekitUrl: 'http://livekit.test', voiceCallLivekitApiKey: 'key', voiceCallLivekitApiSecret: 'saved-secret' };
 	const service = { fetch: vi.fn(async () => current), update: vi.fn(async (set: Record<string, unknown>, validate?: (value: typeof current) => void) => { validate?.(current); return Object.assign(current, set); }) };
 	const voiceBackend = { retireEndedDirectRooms: vi.fn(async () => {}) };
-	const endpoint = new (UpdateMeta as any)({ resolve: async () => ({ start: vi.fn(), dispose: vi.fn() }) }, {}, service, { log: vi.fn() }, voiceBackend);
+	const endpoint = new (UpdateMeta as any)({}, service, { log: vi.fn() }, voiceBackend);
 	return { endpoint, service, current, voiceBackend };
 }
 
