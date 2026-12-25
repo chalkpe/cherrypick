@@ -11,7 +11,7 @@ function fixture() {
 		findOneBy: vi.fn().mockResolvedValue({ id: 'token1', userId: 'me' }),
 		delete: vi.fn().mockResolvedValue(undefined),
 	};
-	const endpoint = new RevokeTokenEndpoint(accessTokensRepository as any);
+	const endpoint = new RevokeTokenEndpoint(accessTokensRepository as any, { publishInternalEvent: vi.fn() } as any);
 	return { endpoint, accessTokensRepository };
 }
 

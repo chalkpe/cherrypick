@@ -22,9 +22,10 @@ beforeAll(async () => {
 async function uploadPart(user: misskey.entities.SignupResponse | null, roomId: string | null): Promise<{ status: number; body: any }> {
 	const form = new FormData();
 	const bytes = new Uint8Array(await readFile(new URL('../resources/kick_gaba7.webm', import.meta.url)));
+	// 파일보다 먼저 온 인증 토큰만 인정된다.
+	if (user != null) form.append('i', user.token);
 	form.append('file', new Blob([bytes], { type: 'audio/webm' }), 'part.webm');
 	if (roomId != null) form.append('roomId', roomId);
-	if (user != null) form.append('i', user.token);
 	const res = await relativeFetch('api/chat/rooms/voice/recording-part', { method: 'POST', body: form });
 	const body = res.status !== 204 ? await res.json() : null;
 	return { status: res.status, body };
