@@ -436,11 +436,12 @@ async function ensureRecordingFolder(): Promise<{ id: string; name: string } | n
 /** 녹화 원본을 드라이브에 올린다. 변환은 따로 처리하며, 이미 올라간 원본은 다시 올리지 않는다. */
 async function uploadRecordingOriginal(session: RecordingSession, blob: Blob, name: string): Promise<{ fileId: string; url: string | null }> {
 	const form = new FormData();
+	// 서버는 파일보다 먼저 온 인증 토큰만 인정하므로 'i'를 가장 앞에 둔다.
+	if ($i != null) form.append('i', $i.token);
 	form.append('file', new File([blob], `${name}${session.ext}`, { type: blob.type }));
 	// 변환 후 정리할 원본이 기존 첨부와 공유되지 않도록 독립 파일로 저장한다.
 	form.append('force', 'true');
 	if (session.folderId != null) form.append('folderId', session.folderId);
-	if ($i != null) form.append('i', $i.token);
 	let res: Response;
 	try {
 		res = await window.fetch(apiUrl + '/drive/files/create', { method: 'POST', body: form, credentials: 'omit' });
@@ -461,9 +462,10 @@ async function uploadRecordingOriginal(session: RecordingSession, blob: Blob, na
 /** 드라이브에 못 올린 조각을 녹화 전용 임시 보관에 올린다. 변환가 이 조각을 이어 붙여 최종 파일 하나를 만든다. */
 async function uploadRecordingTempPart(session: RecordingSession, blob: Blob, name: string): Promise<string> {
 	const form = new FormData();
+	// 서버는 파일보다 먼저 온 인증 토큰만 인정하므로 'i'를 가장 앞에 둔다.
+	if ($i != null) form.append('i', $i.token);
 	form.append('file', new File([blob], `${name}${session.ext}`, { type: blob.type }));
 	form.append('roomId', session.roomId);
-	if ($i != null) form.append('i', $i.token);
 	let res: Response;
 	try {
 		res = await window.fetch(apiUrl + '/chat/rooms/voice/recording-part', { method: 'POST', body: form, credentials: 'omit' });

@@ -46,6 +46,7 @@ import { mfmPlain } from '@/utility/mfm-plain.js';
 import { prefer } from '@/preferences.js';
 import { userPage } from '@@/js/user.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
+import { fetchUsersByIds } from '@/utility/fetch-users-by-ids.js';
 
 const props = defineProps<{
 	groupId: string;
@@ -59,9 +60,7 @@ function fetchGroup() {
 		groupId: props.groupId,
 	}).then(_group => {
 		group.value = _group;
-		misskeyApi('users/show', {
-			userIds: _group.userIds ?? [],
-		}).then(_users => {
+		fetchUsersByIds(_group.userIds ?? []).then(_users => {
 			users.value = _users;
 		});
 	});

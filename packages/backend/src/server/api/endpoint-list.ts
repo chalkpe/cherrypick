@@ -7,7 +7,7 @@
  * This file contains list of all endpoints exported as pathname of API endpoint
  *
  * When you add new endpoint, you should add it to this file.
- * This file is used to generate API documentation and EndpointsModule.
+ * This file is used to generate API documentation and the endpoint registry.
  */
 
 export * as 'admin/abuse-report/notification-recipient/create' from './endpoints/admin/abuse-report/notification-recipient/create.js';
@@ -15,10 +15,10 @@ export * as 'admin/abuse-report/notification-recipient/delete' from './endpoints
 export * as 'admin/abuse-report/notification-recipient/list' from './endpoints/admin/abuse-report/notification-recipient/list.js';
 export * as 'admin/abuse-report/notification-recipient/show' from './endpoints/admin/abuse-report/notification-recipient/show.js';
 export * as 'admin/abuse-report/notification-recipient/update' from './endpoints/admin/abuse-report/notification-recipient/update.js';
-export * as 'admin/abuse-report-resolver/create' from '@/server/api/endpoints/admin/abuse-report-resolver/create.js';
-export * as 'admin/abuse-report-resolver/delete' from '@/server/api/endpoints/admin/abuse-report-resolver/delete.js';
-export * as 'admin/abuse-report-resolver/list' from '@/server/api/endpoints/admin/abuse-report-resolver/list.js';
-export * as 'admin/abuse-report-resolver/update' from '@/server/api/endpoints/admin/abuse-report-resolver/update.js';
+export * as 'admin/abuse-report-resolver/create' from './endpoints/admin/abuse-report-resolver/create.js';
+export * as 'admin/abuse-report-resolver/delete' from './endpoints/admin/abuse-report-resolver/delete.js';
+export * as 'admin/abuse-report-resolver/list' from './endpoints/admin/abuse-report-resolver/list.js';
+export * as 'admin/abuse-report-resolver/update' from './endpoints/admin/abuse-report-resolver/update.js';
 export * as 'admin/abuse-user-reports' from './endpoints/admin/abuse-user-reports.js';
 export * as 'admin/accounts/create' from './endpoints/admin/accounts/create.js';
 export * as 'admin/accounts/delete' from './endpoints/admin/accounts/delete.js';
@@ -217,7 +217,6 @@ export * as 'drive/folders/find' from './endpoints/drive/folders/find.js';
 export * as 'drive/folders/show' from './endpoints/drive/folders/show.js';
 export * as 'drive/folders/update' from './endpoints/drive/folders/update.js';
 export * as 'drive/stream' from './endpoints/drive/stream.js';
-export * as 'email-address/available' from './endpoints/email-address/available.js';
 export * as 'emoji' from './endpoints/emoji.js';
 export * as 'emojis' from './endpoints/emojis.js';
 export * as 'endpoint' from './endpoints/endpoint.js';

@@ -335,6 +335,127 @@ describe.each([
 		assert.deepPropertyVal(request?.[1], 'visibleUserIds', [recipient.id]);
 	});
 
+	test('restores every recipient of a draft with more than 100 recipients under the selected account', async () => {
+		const alternate = { ...fakeMe, id: 'alternate', policies: { scheduledNoteLimit: 10, noteDraftLimit: 10 } } as unknown as Misskey.entities.MeDetailed;
+		vi.spyOn(accounts, 'getAccounts').mockReturnValue([{ host: 'local.test', id: alternate.id, username: alternate.username, token: 'selected-session' }]);
+		vi.spyOn(accounts, 'getAccountMenu').mockImplementation(async ({ onChoose }) => [{
+			type: 'button', text: 'Alternate', action: () => onChoose?.(alternate),
+		}]);
+		const menu = vi.spyOn(os, 'popupMenu').mockResolvedValue();
+		const popup = vi.spyOn(os, 'popup').mockReturnValue({ dispose: () => {} });
+		vi.mocked(misskeyApi).mockImplementation((endpoint, params) => {
+			if (endpoint === 'users/show' && params && 'userIds' in params) {
+				// 実サーバーと同様に 101 件以上の指定は拒否する
+				const userIds = params.userIds as string[];
+				if (userIds.length > 100) return Promise.reject(new Error('TOO_MANY_USER_IDS'));
+				return Promise.resolve(userIds.map(id => ({ id, username: id, host: null })));
+			}
+			return new Promise(() => {});
+		});
+		const form = renderPostForm();
+		await fireEvent.click(form.container.querySelector('textarea')!);
+		await chooseAccountMenuItem(form, menu, 'Alternate');
+		await chooseAccountMenuItem(form, menu, i18n.ts._drafts.listScheduledNotes);
+		const restore = (popup.mock.lastCall?.[2] as unknown as {
+			restore: (draft: Misskey.entities.NoteDraft) => Promise<void>;
+		}).restore;
+		const visibleUserIds = Array.from({ length: 250 }, (_, i) => `recipient-${i}`);
+		const draft = {
+			id: 'many-recipients', text: 'Many recipients', visibility: 'specified',
+			visibleUserIds, scheduledAt: Date.now() + 3_600_000,
+		} as Misskey.entities.NoteDraft;
+		await restore(draft);
+		await nextTick();
+
+		const lookups = vi.mocked(misskeyApi).mock.calls.filter(([endpoint]) => endpoint === 'users/show');
+		assert.isAbove(lookups.length, 1);
+		assert.isTrue(lookups.every(([, params, token]) => token === 'selected-session' && (params as { userIds: string[] }).userIds.length <= 100));
+		assert.isNull(form.queryByRole('button', { name: i18n.ts._postForm.removeUnavailableDraftRecipients }));
+		await fireEvent.click(form.container.querySelector<HTMLButtonElement>(submitSelector)!);
+		const request = vi.mocked(misskeyApi).mock.calls.find(([endpoint]) => endpoint === 'notes/drafts/update');
+		assert.deepPropertyVal(request?.[1], 'visibleUserIds', visibleUserIds);
+	});
+
+	// 실제 서버와 같이 101 건 이상의 userIds 지정을 거부하는 users/show 흉내
+	function mockUsersShowWithLimit() {
+		vi.mocked(misskeyApi).mockImplementation((endpoint, params) => {
+			if (endpoint === 'users/show' && params && 'userIds' in params) {
+				const userIds = params.userIds as string[];
+				if (userIds.length > 100) return Promise.reject(new Error('TOO_MANY_USER_IDS'));
+				return Promise.resolve(userIds.map(id => ({ id, username: id, host: null })));
+			}
+			return new Promise(() => {});
+		});
+	}
+
+	test('fills every recipient when replying to a specified note with more than 100 recipients', async () => {
+		mockUsersShowWithLimit();
+		const others = Array.from({ length: 248 }, (_, i) => `recipient-${i}`);
+		const reply = {
+			id: 'note-1',
+			createdAt: '1970-01-01T00:00:00.000Z',
+			userId: 'author',
+			user: { id: 'author', username: 'author', host: null },
+			text: null,
+			cw: null,
+			visibility: 'specified',
+			visibleUserIds: ['author', 'me', ...others],
+			files: [],
+			reactions: {},
+			reactionEmojis: {},
+			emojis: {},
+		} as unknown as Misskey.entities.Note;
+		const form = render(component, {
+			props: { autofocus: false, initialVisibility: 'public', initialLocalOnly: false, reply },
+			global: { directives: { ...directives, panel: {} }, components },
+		});
+		const textarea = form.container.querySelector('textarea')!;
+		await fireEvent.update(textarea, 'Reply');
+		await waitFor(() => {
+			const lookups = vi.mocked(misskeyApi).mock.calls.filter(([endpoint]) => endpoint === 'users/show');
+			assert.isAbove(lookups.length, 1);
+			assert.isTrue(lookups.every(([, params]) => (params as { userIds: string[] }).userIds.length <= 100));
+		});
+		await nextTick();
+		await fireEvent.click(form.container.querySelector('textarea')!);
+		await waitFor(() => assert.exists(form.container.querySelector(submitSelector)));
+		await fireEvent.click(form.container.querySelector<HTMLButtonElement>(submitSelector)!);
+		const request = vi.mocked(misskeyApi).mock.calls.find(([endpoint]) => endpoint === 'notes/create');
+		assert.sameMembers((request?.[1] as { visibleUserIds: string[] }).visibleUserIds, ['author', ...others]);
+	});
+
+	test('restores every recipient of an initial specified note with more than 100 recipients', async () => {
+		mockUsersShowWithLimit();
+		const visibleUserIds = Array.from({ length: 250 }, (_, i) => `recipient-${i}`);
+		const initialNote = {
+			id: 'note-1',
+			createdAt: '1970-01-01T00:00:00.000Z',
+			userId: 'me',
+			text: 'Rewrite',
+			cw: null,
+			visibility: 'specified',
+			localOnly: false,
+			visibleUserIds,
+			files: [],
+			reactionAcceptance: null,
+		} as unknown as Misskey.entities.Note;
+		const form = render(component, {
+			props: { autofocus: false, initialVisibility: 'specified', initialLocalOnly: false, initialNote },
+			global: { directives: { ...directives, panel: {} }, components },
+		});
+		await waitFor(() => {
+			const lookups = vi.mocked(misskeyApi).mock.calls.filter(([endpoint]) => endpoint === 'users/show');
+			assert.isAbove(lookups.length, 1);
+			assert.isTrue(lookups.every(([, params]) => (params as { userIds: string[] }).userIds.length <= 100));
+		});
+		await nextTick();
+		await fireEvent.click(form.container.querySelector('textarea')!);
+		await waitFor(() => assert.exists(form.container.querySelector(submitSelector)));
+		await fireEvent.click(form.container.querySelector<HTMLButtonElement>(submitSelector)!);
+		const request = vi.mocked(misskeyApi).mock.calls.find(([endpoint]) => endpoint === 'notes/create');
+		assert.sameMembers((request?.[1] as { visibleUserIds: string[] }).visibleUserIds, visibleUserIds);
+	});
+
 	test('opens a legacy local draft with its attachment account selected', async () => {
 		const alternate = { ...fakeMe, id: 'alternate' } as unknown as Misskey.entities.MeDetailed;
 		vi.spyOn(accounts, 'getAccounts').mockReturnValue([{ host: 'local.test', id: alternate.id, username: alternate.username, token: 'selected-session' }]);

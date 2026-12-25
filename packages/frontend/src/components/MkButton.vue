@@ -8,7 +8,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 	:is="component"
 	ref="el"
 	class="_button"
-	:class="[$style.root, { [$style.inline]: inline, [$style.primary]: primary, [$style.gradate]: gradate, [$style.danger]: danger, [$style.rounded]: rounded, [$style.full]: full, [$style.small]: small, [$style.large]: large, [$style.transparent]: transparent, [$style.asLike]: asLike, [$style.iconOnly]: iconOnly, [$style.wait]: wait, [$style.active]: active }]"
+	:class="[$style.root, { [$style.inline]: inline, [$style.primary]: primary, [$style.gradate]: gradate, [$style.danger]: danger, [$style.rounded]: rounded, [$style.full]: full, [$style.small]: small, [$style.large]: large, [$style.transparent]: transparent, [$style.asLike]: asLike, [$style.iconOnly]: iconOnly, [$style.wait]: wait, [$style.active]: active, [$style.animation]: prefer.s.animation, }]"
 	v-bind="cProps"
 	@click="emit('click', $event)"
 	@mousedown="onMousedown"
@@ -22,8 +22,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <script lang="ts" setup>
 import { nextTick, computed, onMounted, useTemplateRef } from 'vue';
-import MkA from '@/components/global/MkA.vue';
 import type { MkABehavior } from '@/components/global/MkA.vue';
+import MkA from '@/components/global/MkA.vue';
+import { prefer } from '@/preferences.js';
 import { haptic } from '@/utility/haptic.js';
 
 const props = defineProps<{
@@ -85,7 +86,8 @@ const cProps = computed(() => {
 onMounted(() => {
 	if (props.autofocus) {
 		nextTick(() => {
-			el.value!.focus();
+			const target = el.value instanceof HTMLElement ? el.value : (el.value != null && '$el' in el.value ? el.value.$el : null);
+			if (target instanceof HTMLElement) target.focus();
 		});
 	}
 });
@@ -104,15 +106,17 @@ function calcCircleScale(boxW: number, boxH: number, circleCenterX: number, circ
 }
 
 function onMousedown(evt: MouseEvent): void {
+	// 진동 피드백은 '애니메이션 줄이기' 설정과 무관하므로 물결 효과 판정보다 먼저 반드시 한 번만 울린다
+	haptic();
+
+	if (!prefer.s.animation) return;
+
 	const target = evt.target! as HTMLElement;
 	const rect = target.getBoundingClientRect();
 
 	// 波紋の入れ物がまだ無い (参照が未設定) ことがあり、その場合は波紋だけ省く。クリック自体は @click で別に処理される
 	const ripplesEl = ripples.value;
-	if (ripplesEl == null) {
-		haptic();
-		return;
-	}
+	if (ripplesEl == null) return;
 
 	const ripple = window.document.createElement('div');
 	ripple.classList.add(ripplesEl.dataset.childrenClass!);
@@ -125,8 +129,6 @@ function onMousedown(evt: MouseEvent): void {
 	const circleCenterY = evt.clientY - rect.top;
 
 	const scale = calcCircleScale(target.clientWidth, target.clientHeight, circleCenterX, circleCenterY);
-
-	haptic();
 
 	ripple.animate({
 		transform: ['scale(1)', `scale(${scale / 2})`],
@@ -165,7 +167,22 @@ function onMousedown(evt: MouseEvent): void {
 	border-radius: 5px;
 	overflow: clip;
 	box-sizing: border-box;
-	transition: background 0.1s ease;
+
+	&.animation {
+		transition: background 0.1s ease;
+	}
+
+	&:not(.animation):active::before {
+		content: '';
+		display: block;
+		position: absolute;
+		top: 0;
+		left: 0;
+		width: 100%;
+		height: 100%;
+		background: rgba(0, 0, 0, 0.15);
+		pointer-events: none;
+	}
 
 	&:hover {
 		text-decoration: none;

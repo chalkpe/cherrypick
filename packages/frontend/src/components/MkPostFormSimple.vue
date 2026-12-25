@@ -178,6 +178,7 @@ import { pastePlainTextInsteadOfUriList } from '@/utility/paste-plain-text.js';
 import { Autocomplete } from '@/utility/autocomplete.js';
 import * as os from '@/os.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
+import { fetchUsersByIds } from '@/utility/fetch-users-by-ids.js';
 import { chooseDriveFile } from '@/utility/drive.js';
 import { store } from '@/store.js';
 import MkInfo from '@/components/MkInfo.vue';
@@ -457,9 +458,9 @@ if (replyTargetNote.value && ['home', 'followers', 'specified'].includes(replyTa
 	if (visibility.value === 'specified') {
 		if (replyTargetNote.value.visibleUserIds) {
 			const revision = recipientsRevision;
-			misskeyApi('users/show', {
-				userIds: replyTargetNote.value.visibleUserIds.filter(uid => uid !== $i.id && uid !== replyTargetNote.value?.userId),
-			}).then(users => {
+			fetchUsersByIds(
+				replyTargetNote.value.visibleUserIds.filter(uid => uid !== $i.id && uid !== replyTargetNote.value?.userId),
+			).then(users => {
 				if (recipientsRevision !== revision) return;
 				users.forEach(u => pushVisibleUser(u));
 			});
@@ -837,7 +838,7 @@ function pushVisibleUser(user: Misskey.entities.UserLite) {
 }
 
 async function loadDraftRecipients(ids: string[], token: string | undefined) {
-	const recipients = ids.length === 0 ? [] : await misskeyApi('users/show', { userIds: ids }, token).catch(() => []);
+	const recipients = ids.length === 0 ? [] : await fetchUsersByIds(ids, token).catch(() => []);
 	const resolvedIds = new Set(recipients.map(user => user.id));
 	return { recipients, unavailableIds: ids.filter(id => !resolvedIds.has(id)) };
 }
@@ -1831,7 +1832,7 @@ onMounted(() => {
 			}
 			if (init.visibleUserIds) {
 				const revision = recipientsRevision;
-				misskeyApi('users/show', { userIds: init.visibleUserIds }).then(users => {
+				fetchUsersByIds(init.visibleUserIds).then(users => {
 					if (recipientsRevision !== revision) return;
 					users.forEach(u => pushVisibleUser(u));
 				});

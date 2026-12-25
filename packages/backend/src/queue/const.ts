@@ -6,7 +6,6 @@
 import { MetricsTime } from 'bullmq';
 import { Config } from '@/config.js';
 import type * as Bull from 'bullmq';
-import type * as Redis from 'ioredis';
 
 export const QUEUE = {
 	DELIVER: 'deliver',
@@ -22,14 +21,25 @@ export const QUEUE = {
 	SCHEDULED_NOTE_DELETE: 'scheduledNoteDelete',
 };
 
-export function baseQueueOptions(config: Config, queueName: typeof QUEUE[keyof typeof QUEUE], redisConnection?: Redis.Redis): Bull.QueueOptions {
+export function queueRedisOptions(config: Config) {
 	return {
-		connection: redisConnection ?? { ...config.redisForJobQueue, keyPrefix: undefined },
+		...config.redisForJobQueue,
+		keyPrefix: undefined,
+	};
+}
+
+export function baseQueueOptions(
+	config: Config,
+	queueName: typeof QUEUE[keyof typeof QUEUE],
+	connection: Bull.ConnectionOptions = queueRedisOptions(config),
+): Bull.QueueOptions {
+	return {
+		connection,
 		prefix: config.redisForJobQueue.prefix ? `${config.redisForJobQueue.prefix}:queue:${queueName}` : `queue:${queueName}`,
 	};
 }
 
-export function baseWorkerOptions(config: Config, queueName: typeof QUEUE[keyof typeof QUEUE], redisConnection: Redis.Redis): Bull.WorkerOptions {
+export function baseWorkerOptions(config: Config, queueName: typeof QUEUE[keyof typeof QUEUE], redisConnection?: Bull.ConnectionOptions): Bull.WorkerOptions {
 	return {
 		...baseQueueOptions(config, queueName, redisConnection),
 		metrics: {

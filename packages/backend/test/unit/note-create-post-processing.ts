@@ -63,7 +63,7 @@ describe('새 노트의 후처리', () => {
 		await expect(f.post({ reply: target })).resolves.toBeUndefined();
 
 		expect(f.createMentionedEvents).toHaveBeenCalledTimes(1);
-		expect(f.createNotification).toHaveBeenCalledExactlyOnceWith('target', 'reply', { noteId: 'note1' }, 'author');
+		expect(f.createNotification).toHaveBeenCalledExactlyOnceWith('target', 'reply', { noteId: 'note1' }, 'author', expect.objectContaining({ id: 'note1' }));
 		expect(f.index).toHaveBeenCalledTimes(1);
 		expect(f.error).toHaveBeenCalled();
 	});
@@ -73,7 +73,7 @@ describe('새 노트의 후처리', () => {
 
 		await expect(f.post({ renote: target })).resolves.toBeUndefined();
 
-		expect(f.createNotification).toHaveBeenCalledExactlyOnceWith('target', 'renote', { noteId: 'note1', targetNoteId: null }, 'author');
+		expect(f.createNotification).toHaveBeenCalledExactlyOnceWith('target', 'renote', { noteId: 'note1', targetNoteId: null }, 'author', expect.objectContaining({ id: 'note1' }));
 		expect(f.index).toHaveBeenCalledTimes(1);
 		expect(f.error).toHaveBeenCalled();
 	});

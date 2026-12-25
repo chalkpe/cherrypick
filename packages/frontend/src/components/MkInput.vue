@@ -125,7 +125,7 @@ const onKeydown = (ev: KeyboardEvent) => {
 
 	emit('keydown', ev);
 
-	if (ev.code === 'Enter') {
+	if (ev.key === 'Enter') {
 		focused.value = false;
 		// keydown中にblurするとフォームの暗黙送信が起きなくなるので、キーイベントの処理が終わってから外す
 		window.setTimeout(() => inputEl.value?.blur());

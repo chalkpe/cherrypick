@@ -5,10 +5,10 @@
 
 import { Inject, Module, OnApplicationShutdown } from '@nestjs/common';
 import * as Bull from 'bullmq';
-import * as Redis from 'ioredis';
+import { Redis } from 'ioredis';
 import { DI } from '@/di-symbols.js';
 import type { Config } from '@/config.js';
-import { baseQueueOptions, QUEUE } from '@/queue/const.js';
+import { baseQueueOptions, QUEUE, queueRedisOptions } from '@/queue/const.js';
 import { allSettled } from '@/misc/promise-tracker.js';
 import {
 	DeliverJobData,
@@ -34,108 +34,39 @@ export type UserWebhookDeliverQueue = Bull.Queue<UserWebhookDeliverJobData>;
 export type SystemWebhookDeliverQueue = Bull.Queue<SystemWebhookDeliverJobData>;
 export type ScheduledNoteDeleteQueue = Bull.Queue<ScheduledNoteDeleteJobData>;
 
-function createQueue<T extends object>(queueName: string, config: Config, redis: Redis.Redis): Bull.Queue<T> {
-	return new Bull.Queue<T>(queueName, baseQueueOptions(config, queueName, redis));
-}
-
-const $system: Provider = {
-	provide: 'queue:system',
-	useFactory: (config: Config, redis: Redis.Redis) => createQueue<Record<string, unknown>>(QUEUE.SYSTEM, config, redis),
-	inject: [DI.config, DI.redisForJobQueue],
+const $redisForQueueProducers: Provider = {
+	provide: DI.redisForQueueProducers,
+	useFactory: (config: Config) => {
+		const { url, ...redisOptions } = queueRedisOptions(config);
+		const options = {
+			// 接続を自前で作る場合も BullMQ の RedisConnection と同じ間隔で再接続する
+			retryStrategy: (times: number) => Math.max(1000, Math.min(Math.exp(times), 20000)),
+			...redisOptions,
+		};
+		return url ? new Redis(url, options) : new Redis(options);
+	},
+	inject: [DI.config],
 };
 
-const $endedPollNotification: Provider = {
-	provide: 'queue:endedPollNotification',
-	useFactory: (config: Config, redis: Redis.Redis) => createQueue<EndedPollNotificationJobData>(QUEUE.ENDED_POLL_NOTIFICATION, config, redis),
-	inject: [DI.config, DI.redisForJobQueue],
-};
-
-const $postScheduledNote: Provider = {
-	provide: 'queue:postScheduledNote',
-	useFactory: (config: Config, redis: Redis.Redis) => createQueue<PostScheduledNoteJobData>(QUEUE.POST_SCHEDULED_NOTE, config, redis),
-	inject: [DI.config, DI.redisForJobQueue],
-};
-
-const $deliver: Provider = {
-	provide: 'queue:deliver',
-	useFactory: (config: Config, redis: Redis.Redis) => createQueue<DeliverJobData>(QUEUE.DELIVER, config, redis),
-	inject: [DI.config, DI.redisForJobQueue],
-};
-
-const $inbox: Provider = {
-	provide: 'queue:inbox',
-	useFactory: (config: Config, redis: Redis.Redis) => createQueue<InboxJobData>(QUEUE.INBOX, config, redis),
-	inject: [DI.config, DI.redisForJobQueue],
-};
-
-const $db: Provider = {
-	provide: 'queue:db',
-	useFactory: (config: Config, redis: Redis.Redis) => createQueue<Record<string, unknown>>(QUEUE.DB, config, redis),
-	inject: [DI.config, DI.redisForJobQueue],
-};
-
-const $relationship: Provider = {
-	provide: 'queue:relationship',
-	useFactory: (config: Config, redis: Redis.Redis) => createQueue<RelationshipJobData>(QUEUE.RELATIONSHIP, config, redis),
-	inject: [DI.config, DI.redisForJobQueue],
-};
-
-const $objectStorage: Provider = {
-	provide: 'queue:objectStorage',
-	useFactory: (config: Config, redis: Redis.Redis) => createQueue<Record<string, unknown>>(QUEUE.OBJECT_STORAGE, config, redis),
-	inject: [DI.config, DI.redisForJobQueue],
-};
-
-const $userWebhookDeliver: Provider = {
-	provide: 'queue:userWebhookDeliver',
-	useFactory: (config: Config, redis: Redis.Redis) => createQueue<UserWebhookDeliverJobData>(QUEUE.USER_WEBHOOK_DELIVER, config, redis),
-	inject: [DI.config, DI.redisForJobQueue],
-};
-
-const $systemWebhookDeliver: Provider = {
-	provide: 'queue:systemWebhookDeliver',
-	useFactory: (config: Config, redis: Redis.Redis) => createQueue<SystemWebhookDeliverJobData>(QUEUE.SYSTEM_WEBHOOK_DELIVER, config, redis),
-	inject: [DI.config, DI.redisForJobQueue],
-};
-
-const $scheduledNoteDelete: Provider = {
-	provide: 'queue:scheduledNoteDelete',
-	useFactory: (config: Config, redis: Redis.Redis) => createQueue<ScheduledNoteDeleteJobData>(QUEUE.SCHEDULED_NOTE_DELETE, config, redis),
-	inject: [DI.config, DI.redisForJobQueue],
-};
+const queueProviders: Provider[] = Object.values(QUEUE).map(queueName => {
+	// 配送と受信はコマンドが集中するため、それぞれ専用の接続を使う
+	const dedicated = queueName === QUEUE.DELIVER || queueName === QUEUE.INBOX;
+	return {
+		provide: `queue:${queueName}`,
+		useFactory: (config: Config, connection?: Redis) => new Bull.Queue(queueName, baseQueueOptions(config, queueName, connection)),
+		inject: dedicated ? [DI.config] : [DI.config, DI.redisForQueueProducers],
+	};
+});
 
 @Module({
-	imports: [
-	],
-	providers: [
-		$system,
-		$endedPollNotification,
-		$postScheduledNote,
-		$deliver,
-		$inbox,
-		$db,
-		$relationship,
-		$objectStorage,
-		$userWebhookDeliver,
-		$systemWebhookDeliver,
-		$scheduledNoteDelete,
-	],
-	exports: [
-		$system,
-		$endedPollNotification,
-		$postScheduledNote,
-		$deliver,
-		$inbox,
-		$db,
-		$relationship,
-		$objectStorage,
-		$userWebhookDeliver,
-		$systemWebhookDeliver,
-		$scheduledNoteDelete,
-	],
+	providers: [$redisForQueueProducers, ...queueProviders],
+	exports: queueProviders,
 })
 export class QueueModule implements OnApplicationShutdown {
+	private closing?: Promise<void>;
+
 	constructor(
+		@Inject(DI.redisForQueueProducers) private readonly sharedConnection: Redis,
 		@Inject('queue:system') public systemQueue: SystemQueue,
 		@Inject('queue:endedPollNotification') public endedPollNotificationQueue: EndedPollNotificationQueue,
 		@Inject('queue:postScheduledNote') public postScheduledNoteQueue: PostScheduledNoteQueue,
@@ -149,11 +80,15 @@ export class QueueModule implements OnApplicationShutdown {
 		@Inject('queue:scheduledNoteDelete') public scheduledNoteDeleteQueue: ScheduledNoteDeleteQueue,
 	) {}
 
-	public async dispose(): Promise<void> {
+	public dispose(): Promise<void> {
+		return this.closing ??= this.closeQueues();
+	}
+
+	private async closeQueues(): Promise<void> {
 		// Wait for all potential queue jobs
 		await allSettled();
 		// And then close all queues
-		await Promise.all([
+		const results = await Promise.allSettled([
 			this.systemQueue.close(),
 			this.endedPollNotificationQueue.close(),
 			this.postScheduledNoteQueue.close(),
@@ -166,6 +101,16 @@ export class QueueModule implements OnApplicationShutdown {
 			this.systemWebhookDeliverQueue.close(),
 			this.scheduledNoteDeleteQueue.close(),
 		]);
+
+		// BullMQ は外部から渡された接続を閉じない。再接続中は QUIT を待たずに切断
+		if (this.sharedConnection.status === 'ready') {
+			await this.sharedConnection.quit();
+		} else {
+			this.sharedConnection.disconnect();
+		}
+
+		const failure = results.find(result => result.status === 'rejected');
+		if (failure) throw failure.reason;
 	}
 
 	async onApplicationShutdown(signal: string): Promise<void> {
