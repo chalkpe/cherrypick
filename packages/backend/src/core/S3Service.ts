@@ -49,11 +49,15 @@ export class S3Service {
 			? meta.remoteObjectStorageS3ForcePathStyle
 			: meta.objectStorageS3ForcePathStyle;
 
+		const objectStorageUseProxy = useRemoteObjectStorage
+			? meta.remoteObjectStorageUseProxy
+			: meta.objectStorageUseProxy;
+
 		const u = objectStorageEndpoint
 			? `${ objectStorageUseSSL ? 'https' : 'http' }://${ objectStorageEndpoint }`
 			: `${ objectStorageUseSSL ? 'https' : 'http' }://example.com`; // dummy url to select http(s) agent
 
-		const agent = this.httpRequestService.getAgentByUrl(new URL(u), !objectStorageUseSSL, true);
+		const agent = this.httpRequestService.getAgentByUrl(new URL(u), !objectStorageUseProxy, true);
 		const handlerOption: NodeHttpHandlerOptions = {};
 		if (objectStorageUseSSL) {
 			handlerOption.httpsAgent = agent as https.Agent;

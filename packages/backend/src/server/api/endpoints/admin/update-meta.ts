@@ -4,14 +4,12 @@
  */
 
 import { Injectable, Inject } from '@nestjs/common';
-import { ModuleRef } from '@nestjs/core';
 import { DI } from '@/di-symbols.js';
 import type { MiMeta } from '@/models/Meta.js';
 import { ModerationLogService } from '@/core/ModerationLogService.js';
 import { Endpoint } from '@/server/api/endpoint-base.js';
 import { ApiError } from '@/server/api/error.js';
 import { MetaService } from '@/core/MetaService.js';
-import { ServerStatsService } from '@/daemons/ServerStatsService.js';
 import { MAX_ROOM_MEMBERS } from '@/core/ChatService.js';
 import { VoiceBackendService } from '@/core/VoiceBackendService.js';
 
@@ -318,7 +316,6 @@ export const paramDef = {
 @Injectable()
 export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-disable-line import/no-default-export
 	constructor(
-		private moduleRef: ModuleRef,
 		@Inject(DI.meta)
 		private serverSettings: MiMeta,
 
@@ -1074,14 +1071,6 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				before,
 				after,
 			});
-
-			if (set.enableServerMachineStats === true) {
-				const serverStatsService: ServerStatsService = await this.moduleRef.resolve(ServerStatsService);
-				await serverStatsService.start();
-			} else {
-				const serverStatsService: ServerStatsService = await this.moduleRef.resolve(ServerStatsService);
-				serverStatsService.dispose();
-			}
 		});
 	}
 }

@@ -57,7 +57,7 @@ function createFixture(initial: Record<string, unknown> = {}) {
 	const idService = { gen: () => `log${rows.length}`, parse: () => ({ date: new Date(0) }) };
 	const moderationLogService = new ModerationLogService(moderationLogsRepository as any, idService as any);
 	const endpoint = new (UpdateMetaEndpoint as any)(
-		{ resolve: async () => ({ start: vi.fn(), dispose: vi.fn() }) }, {}, metaService, moderationLogService,
+		{}, metaService, moderationLogService,
 	);
 	const entityService = new ModerationLogEntityService(
 		{} as any,

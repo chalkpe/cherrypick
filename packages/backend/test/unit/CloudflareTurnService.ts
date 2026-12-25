@@ -565,7 +565,7 @@ describe('Cloudflare TURN setting', () => {
 			update: vi.fn(async () => ({})),
 		};
 		const endpoint = new (UpdateMetaEndpoint as any)(
-			{ resolve: async () => ({ start: vi.fn(), dispose: vi.fn() }) }, {}, metaService, { log: vi.fn() },
+			{}, metaService, { log: vi.fn() },
 		);
 		return { endpoint, metaService };
 	}
