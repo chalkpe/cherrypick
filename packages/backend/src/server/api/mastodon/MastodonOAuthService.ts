@@ -11,6 +11,7 @@ import { DI } from '@/di-symbols.js';
 import type { Config } from '@/config.js';
 import type { AccessTokensRepository, AppsRepository, AuthSessionsRepository, MiApp } from '@/models/_.js';
 import { IdService } from '@/core/IdService.js';
+import { GlobalEventService } from '@/core/GlobalEventService.js';
 import { LoggerService } from '@/core/LoggerService.js';
 import type Logger from '@/logger.js';
 import { bindThis } from '@/decorators.js';
@@ -202,6 +203,7 @@ export class MastodonOAuthService {
 		private readonly idService: IdService,
 		loggerService: LoggerService,
 		private readonly rateLimiterService: RateLimiterService,
+		private readonly globalEventService: GlobalEventService,
 	) {
 		this.logger = loggerService.getLogger('masto-oauth');
 	}
@@ -378,7 +380,14 @@ export class MastodonOAuthService {
 			const token = firstValue(params.token);
 			if (!token) throw new MastodonOAuthError('invalid_request', 'token is required');
 
-			await this.accessTokensRepository.delete({ appId: app.id, token });
+			const target = await this.accessTokensRepository.findOneBy({ appId: app.id, token });
+			if (target != null) {
+				// Only a token that was deleted is announced, so that the connections it opened are closed
+				const result = await this.accessTokensRepository.delete({ id: target.id });
+				if (result.affected) {
+					this.globalEventService.publishInternalEvent('accessTokenRevoked', { id: target.id, userId: target.userId });
+				}
+			}
 
 			// RFC 7009: respond with 200 whether or not the token existed.
 			reply.send({});

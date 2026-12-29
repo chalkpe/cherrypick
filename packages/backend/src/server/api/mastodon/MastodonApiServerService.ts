@@ -19,7 +19,7 @@ import { ApiNotificationsMastodon } from '@/server/api/mastodon/endpoints/notifi
 import { ApiTimelineMastodon } from '@/server/api/mastodon/endpoints/timeline.js';
 import { ApiSearchMastodon } from '@/server/api/mastodon/endpoints/search.js';
 import { ApiError } from '@/server/api/error.js';
-import { MastodonServerUtilityService, readSavedRequestFile } from '@/server/api/mastodon/MastodonServerUtilityService.js';
+import { MastodonServerUtilityService, readSavedRequestFile, uploadRouteOptions } from '@/server/api/mastodon/MastodonServerUtilityService.js';
 import { attachMinMaxPagination } from '@/server/api/mastodon/pagination.js';
 import { MastodonPreferenceService } from '@/server/api/mastodon/MastodonPreferenceService.js';
 import { parseTimelineArgs, TimelineArgs, toBoolean, unflattenFormBody } from './argsUtils.js';
@@ -147,8 +147,8 @@ export class MastodonApiServerService {
 			return reply.send(data.data);
 		});
 
-		fastify.post('/v1/media', async (_request, reply) => {
-			// Check the token before the file is read
+		fastify.post('/v1/media', uploadRouteOptions('write:drive'), async (_request, reply) => {
+			// The token has been checked before the file was saved, and is checked again here
 			await this.clientService.requireAuth(_request, 'write:drive');
 			const multipartData = _request.savedRequestFiles?.[0];
 			if (!multipartData) {
@@ -163,8 +163,8 @@ export class MastodonApiServerService {
 			return reply.send(response);
 		});
 
-		fastify.post<{ Body: { description?: string; focus?: string } }>('/v2/media', async (_request, reply) => {
-			// Check the token before the file is read
+		fastify.post<{ Body: { description?: string; focus?: string } }>('/v2/media', uploadRouteOptions('write:drive'), async (_request, reply) => {
+			// The token has been checked before the file was saved, and is checked again here
 			await this.clientService.requireAuth(_request, 'write:drive');
 			const multipartData = _request.savedRequestFiles?.[0];
 			if (!multipartData) {

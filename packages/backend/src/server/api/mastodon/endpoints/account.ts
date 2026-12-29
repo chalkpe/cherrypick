@@ -9,7 +9,7 @@ import { DI } from '@/di-symbols.js';
 import { parseTimelineArgs, TimelineArgs, toBoolean, toInt, unflattenFormBody } from '@/server/api/mastodon/argsUtils.js';
 import { isVisibility, MastodonPreferenceService } from '@/server/api/mastodon/MastodonPreferenceService.js';
 import { MastodonClientService } from '@/server/api/mastodon/MastodonClientService.js';
-import { readSavedRequestFile } from '@/server/api/mastodon/MastodonServerUtilityService.js';
+import { readSavedRequestFile, uploadRouteOptions } from '@/server/api/mastodon/MastodonServerUtilityService.js';
 import { CacheService } from '@/core/CacheService.js';
 import { attachMinMaxPagination, sortNewestFirst } from '@/server/api/mastodon/pagination.js';
 import { promiseMap } from '@/misc/promise-map.js';
@@ -125,7 +125,7 @@ export class ApiAccountMastodon {
 			return reply.send(await this.getCredentialAccount(client));
 		});
 
-		fastify.patch<{ Body?: Record<string, unknown> }>('/v1/accounts/update_credentials', async (_request, reply) => {
+		fastify.patch<{ Body?: Record<string, unknown> }>('/v1/accounts/update_credentials', uploadRouteOptions('write:account', 'write:drive'), async (_request, reply) => {
 			const client = this.clientService.getClient(_request);
 			// The default visibility is written here rather than through the Misskey API, so its permission is checked here
 			const me = await this.clientService.requireAuth(_request, 'write:account');

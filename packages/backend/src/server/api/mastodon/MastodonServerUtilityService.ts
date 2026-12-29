@@ -14,9 +14,27 @@ import { createTemp } from '@/misc/create-temp.js';
 import { bindThis } from '@/decorators.js';
 import { ApiError } from '@/server/api/error.js';
 import { MAX_KEYWORDS_PER_FILTER } from './MastodonFilterService.js';
+import { MastodonClientService } from './MastodonClientService.js';
 import type { Config } from '@/config.js';
 import type { FastifyMultipartOptions } from '@fastify/multipart';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
+
+declare module 'fastify' {
+	interface FastifyContextConfig {
+		/**
+		 * Set on the routes that take files. The permissions the access token needs to send them.
+		 * Files sent to any other route are discarded.
+		 */
+		mastodonUploadPermissions?: readonly string[];
+	}
+}
+
+/**
+ * Route options of a route that takes files. The token is checked before the first file is written to disk.
+ */
+export function uploadRouteOptions(...permissions: string[]): { config: { mastodonUploadPermissions: readonly string[] } } {
+	return { config: { mastodonUploadPermissions: permissions } };
+}
 
 export type SavedRequestFile = NonNullable<FastifyRequest['savedRequestFiles']>[number];
 
@@ -81,6 +99,8 @@ export class MastodonServerUtilityService {
 	constructor(
 		@Inject(DI.config)
 		private readonly config: Config,
+
+		private readonly clientService: MastodonClientService,
 	) {}
 
 	@bindThis
@@ -105,6 +125,11 @@ export class MastodonServerUtilityService {
 				// https://github.com/fastify/fastify-multipart/issues/549
 
 				let tooManyFiles = false;
+				let fileCount = 0;
+				let authenticated = false;
+				// Why the files are refused. The request is still read to its end, or the answer would never reach a client that is still sending
+				let rejection: unknown = null;
+				const uploadPermissions = request.routeOptions?.config?.mastodonUploadPermissions;
 				let truncatedField = false;
 				try {
 					for await (const part of request.parts()) {
@@ -129,10 +154,33 @@ export class MastodonServerUtilityService {
 								body[k] = [existing, v];
 							}
 						} else { // Otherwise it's a file
-							if ((request.savedRequestFiles?.length ?? 0) >= MAX_FILES) {
+							if (fileCount >= MAX_FILES) {
 								// Read the rest of the request, so that it can be answered once the parts are done
 								part.file.resume();
 								tooManyFiles = true;
+								continue;
+							}
+							fileCount++;
+
+							// Files are written to disk only for the routes that take them, and only for a token allowed to send them.
+							// Other routes read the rest of the request without keeping the file.
+							if (uploadPermissions == null) {
+								part.file.resume();
+								continue;
+							}
+							if (rejection == null && !authenticated) {
+								try {
+									// Fails with the error the route gives when the token is missing, wrong, suspended or lacks the permission
+									for (const permission of uploadPermissions) {
+										await this.clientService.requireAuth(request, permission);
+									}
+									authenticated = true;
+								} catch (e) {
+									rejection = e;
+								}
+							}
+							if (rejection != null) {
+								part.file.resume();
 								continue;
 							}
 
@@ -158,6 +206,13 @@ export class MastodonServerUtilityService {
 						throw multipartTooLarge('The request has too many fields or parts.', 'TOO_MANY_FIELDS', '5d1bbd7e-4b7c-4c0b-a0a1-2d1b6c2b3a10');
 					}
 					throw e;
+				}
+
+				if (rejection != null) {
+					await request.cleanRequestFiles();
+					request.tmpUploads = null;
+					request.savedRequestFiles = null;
+					throw rejection;
 				}
 
 				if (truncatedField) {
@@ -197,7 +252,8 @@ export class MastodonServerUtilityService {
 
 	@bindThis
 	public addCORS(fastify: FastifyInstance) {
-		fastify.addHook('preHandler', (_, reply, done) => {
+		// onRequest, so that the errors raised while the body is read (a refused upload) carry the headers as well
+		fastify.addHook('onRequest', (_, reply, done) => {
 			// Allow web-based clients to connect from other origins.
 			reply.header('Access-Control-Allow-Origin', '*');
 

@@ -38,7 +38,7 @@ export async function createServer(options: ServerOptions = {}) {
 		unused as never,
 		unused as never,
 		unused as never,
-		new MastodonServerUtilityService(config as never),
+		new MastodonServerUtilityService(config as never, clientService),
 		{} as never,
 	);
 	const app = Fastify();

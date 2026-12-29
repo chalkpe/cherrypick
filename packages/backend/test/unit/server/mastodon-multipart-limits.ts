@@ -4,6 +4,7 @@
  */
 
 import { describe, expect, test } from 'vitest';
+import { uploadRouteOptions } from '@/server/api/mastodon/MastodonServerUtilityService.js';
 import { createDriveUpstream, createServer } from '../../mastodon-server-fixture.js';
 
 const boundary = '----limits-boundary';
@@ -20,7 +21,7 @@ function multipartBody(fields: Field[], file?: { name: string, content: string }
 async function post(fields: Field[], file?: { name: string, content: string }) {
 	const { app } = await createServer({
 		routes: fastify => {
-			fastify.post('/v1/echo', async request => ({ body: request.body, files: request.savedRequestFiles?.length ?? 0 }));
+			fastify.post('/v1/echo', uploadRouteOptions('write:drive'), async request => ({ body: request.body, files: request.savedRequestFiles?.length ?? 0 }));
 		},
 		authenticate: async () => [{ id: 'user', isSuspended: false }, { permission: ['read:drive', 'write:drive'] }, null],
 	});
@@ -130,8 +131,8 @@ describe('Mastodon multipart part headers', () => {
 	])('keeps a file with %s', async (_label, disposition) => {
 		const payload = `--${boundary}\r\nContent-Disposition: form-data; name="file"; ${disposition}\r\nContent-Type: image/png\r\n\r\nPNGDATA\r\n--${boundary}--\r\n`;
 		const { app } = await createServer({ routes: fastify => {
-			fastify.post('/v1/echo', async request => ({ files: request.savedRequestFiles?.map(f => f.fieldname) }));
-		} });
+			fastify.post('/v1/echo', uploadRouteOptions('write:drive'), async request => ({ files: request.savedRequestFiles?.map(f => f.fieldname) }));
+		}, authenticate: async () => [{ id: 'user', isSuspended: false }, { permission: ['read:drive', 'write:drive'] }, null] });
 		const response = await app.inject({ method: 'POST', url: '/v1/echo', headers: { 'content-type': contentType }, payload });
 
 		expect(response.statusCode).toBe(200);

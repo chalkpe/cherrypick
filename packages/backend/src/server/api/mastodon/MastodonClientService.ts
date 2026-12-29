@@ -95,6 +95,17 @@ export class MastodonClientService {
 			});
 		}
 
+		// Same error as the Misskey API gives until the deletion job removes the account
+		if (me.isDeleted) {
+			throw new ApiError({
+				message: 'User is deleted.',
+				code: 'USER_IS_DELETED',
+				kind: 'permission',
+				id: 'e5b3b9f0-2b8f-4b9f-9c1f-8c5c1b2e1b1a',
+				httpStatusCode: 403,
+			});
+		}
+
 		// Native user tokens carry no permission list and may do anything
 		const permissions = token?.permission ?? flashToken?.permissions;
 		if (permission != null && permissions != null && !permissions.includes(permission)) {
