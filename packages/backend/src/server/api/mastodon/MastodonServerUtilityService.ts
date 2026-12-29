@@ -252,7 +252,8 @@ export class MastodonServerUtilityService {
 
 	@bindThis
 	public addCORS(fastify: FastifyInstance) {
-		fastify.addHook('preHandler', (_, reply, done) => {
+		// onRequest, so that the errors raised while the body is read (a refused upload) carry the headers as well
+		fastify.addHook('onRequest', (_, reply, done) => {
 			// Allow web-based clients to connect from other origins.
 			reply.header('Access-Control-Allow-Origin', '*');
 

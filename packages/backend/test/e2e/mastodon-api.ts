@@ -7,9 +7,7 @@ process.env.NODE_ENV = 'test';
 
 import * as assert from 'assert';
 import { createHash, randomBytes } from 'node:crypto';
-import { watch } from 'node:fs';
 import { readFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
 import { beforeAll, describe, onTestFinished, test } from 'vitest';
 import WebSocket from 'ws';
 import { api, port, signup, uploadFile } from '../utils.js';
@@ -1407,7 +1405,7 @@ describe('Mastodon API', () => {
 			assert.strictEqual(await fileExists(user, fileId), true);
 		});
 	});
-	describe('Authentication before files are saved', () => {
+	describe('Refused uploads (the files themselves are not written, see the unit tests)', () => {
 		let mallory: misskey.entities.SignupResponse;
 		let malloryToken: string;
 
@@ -1429,25 +1427,6 @@ describe('Mastodon API', () => {
 			return token.access_token;
 		}
 
-		/**
-		 * Names of the temporary files created while running the request.
-		 * The multipart plugin removes them once the response is sent, so they have to be watched for while it runs.
-		 */
-		async function createdTemporaryFiles(run: () => Promise<void>): Promise<string[]> {
-			const created = new Set<string>();
-			const watcher = watch(tmpdir(), (_event, name) => {
-				if (name != null && name.startsWith('tmp-')) created.add(name);
-			});
-			try {
-				await new Promise(resolve => setTimeout(resolve, 200));
-				await run();
-				await new Promise(resolve => setTimeout(resolve, 500));
-			} finally {
-				watcher.close();
-			}
-			return [...created];
-		}
-
 		async function uploadForm(megabytes = 1): Promise<FormData> {
 			const form = new FormData();
 			form.append('description', 'alt');
@@ -1464,41 +1443,41 @@ describe('Mastodon API', () => {
 			});
 		}
 
-		async function assertNoFileSaved(run: () => Promise<Response>, status: number): Promise<void> {
-			const created = await createdTemporaryFiles(async () => {
-				const res = await run();
-				assert.strictEqual(res.status, status);
-				await res.arrayBuffer();
-			});
-			assert.deepStrictEqual(created, []);
+		/** Whether a refusal can be read by a browser app of another origin is checked along with the status */
+		async function assertRefused(run: () => Promise<Response>, status: number): Promise<void> {
+			const res = await run();
+			assert.strictEqual(res.status, status);
+			assert.strictEqual(res.headers.get('access-control-allow-origin'), '*');
+			assert.strictEqual(res.headers.get('access-control-expose-headers'), 'Link');
+			await res.arrayBuffer();
 		}
 
 		for (const [method, path] of [['POST', '/api/v1/media'], ['POST', '/api/v2/media'], ['PATCH', '/api/v1/accounts/update_credentials']] as const) {
 			describe(`${method} ${path}`, () => {
 				test('rejects a request without a token before saving the file', async () => {
-					await assertNoFileSaved(async () => await sendForm(method, path, await uploadForm(8)), 401);
+					await assertRefused(async () => await sendForm(method, path, await uploadForm(8)), 401);
 				});
 
 				test('rejects an unknown token before saving the file', async () => {
-					await assertNoFileSaved(async () => await sendForm(method, path, await uploadForm(), 'unknown'), 401);
+					await assertRefused(async () => await sendForm(method, path, await uploadForm(), 'unknown'), 401);
 				});
 
 				test('rejects a token without the permission before saving the file', async () => {
 					const readOnly = await issueScopedToken(mallory, 'read');
-					await assertNoFileSaved(async () => await sendForm(method, path, await uploadForm(), readOnly), 403);
+					await assertRefused(async () => await sendForm(method, path, await uploadForm(), readOnly), 403);
 				});
 
 				test('rejects a suspended account before saving the file', async () => {
 					const user = await signup();
 					const token = await issueToken(user);
 					await api('admin/suspend-user', { userId: user.id }, alice);
-					await assertNoFileSaved(async () => await sendForm(method, path, await uploadForm(), token), 403);
+					await assertRefused(async () => await sendForm(method, path, await uploadForm(), token), 403);
 				});
 			});
 		}
 
-		test('never saves files sent to an unauthenticated route that takes none', async () => {
-			await assertNoFileSaved(async () => await sendForm('POST', '/api/v1/apps', await (async () => {
+		test('answers a route that takes no files as usual when one is sent', async () => {
+			await assertRefused(async () => await sendForm('POST', '/api/v1/apps', await (async () => {
 				const form = await uploadForm();
 				form.append('client_name', 'files');
 				form.append('redirect_uris', redirectUri);
@@ -1506,8 +1485,8 @@ describe('Mastodon API', () => {
 			})()), 200);
 		});
 
-		test('never saves files sent to a route that takes none with a token', async () => {
-			await assertNoFileSaved(async () => await sendForm('POST', '/api/v1/statuses', await (async () => {
+		test('answers a route that takes no files as usual when one is sent with a token', async () => {
+			await assertRefused(async () => await sendForm('POST', '/api/v1/statuses', await (async () => {
 				const form = await uploadForm();
 				form.append('status', 'with a stray file');
 				return form;
@@ -1532,7 +1511,16 @@ describe('Mastodon API', () => {
 			assert.strictEqual(res.status, 200);
 			const app = await res.json() as RegisteredApp;
 			const token = await requestToken({ grant_type: 'client_credentials', client_id: app.client_id, client_secret: app.client_secret, scope: 'read' });
-			assert.notStrictEqual(token.status, 500);
+			assert.strictEqual(token.status, 200);
+		});
+
+		test('edits the profile without photos with a token that can only write the account', async () => {
+			const token = await issueScopedToken(mallory, 'write:accounts');
+			const form = new FormData();
+			form.append('display_name', 'Mallory');
+			const res = await sendForm('PATCH', '/api/v1/accounts/update_credentials', form, token);
+			assert.strictEqual(res.status, 200);
+			assert.strictEqual(((await res.json()) as { display_name: string }).display_name, 'Mallory');
 		});
 
 		test('keeps the answer to more than four files', async () => {
@@ -1573,11 +1561,11 @@ describe('Mastodon API', () => {
 			return ws;
 		}
 
-		/** The close code, or null when the connection stays open */
-		function closed(ws: WebSocket, timeout = 3000): Promise<number | null> {
-			return new Promise(resolve => {
-				if (ws.readyState === WebSocket.CLOSED) return resolve(null);
-				const timer = setTimeout(() => resolve(null), timeout);
+		/** The close code, or 'open' when the connection is still open after the time is up. A socket that is already closed never counts as open */
+		function closed(ws: WebSocket, timeout = 3000): Promise<number | 'open'> {
+			return new Promise((resolve, reject) => {
+				if (ws.readyState !== WebSocket.OPEN) return reject(new Error('the connection is not open'));
+				const timer = setTimeout(() => ws.readyState === WebSocket.OPEN ? resolve('open') : reject(new Error('closed without a close event')), timeout);
 				ws.once('close', code => {
 					clearTimeout(timer);
 					resolve(code);
@@ -1633,7 +1621,7 @@ describe('Mastodon API', () => {
 			assert.strictEqual(res.status, 200);
 
 			assert.strictEqual(await result, 1008);
-			assert.strictEqual(await keptResult, null);
+			assert.strictEqual(await keptResult, 'open');
 		});
 
 		test('answers 200 and keeps connections when the token to revoke does not exist', async () => {
@@ -1646,7 +1634,22 @@ describe('Mastodon API', () => {
 				body: new URLSearchParams({ client_id: mine.app.client_id, client_secret: mine.app.client_secret, token: 'does-not-exist' }),
 			});
 			assert.strictEqual(res.status, 200);
-			assert.strictEqual(await keptResult, null);
+			assert.strictEqual(await keptResult, 'open');
+		});
+
+		test('keeps the token and its connection when another app asks to revoke it', async () => {
+			const user = await signup();
+			const mine = await issueTokenFor(user);
+			const other = await issueTokenFor(user);
+			const ws = await open(mine.token);
+			const keptResult = closed(ws, 1500);
+			const res = await fetch(`${host}/oauth/revoke`, {
+				method: 'POST',
+				body: new URLSearchParams({ client_id: other.app.client_id, client_secret: other.app.client_secret, token: mine.token }),
+			});
+			assert.strictEqual(res.status, 200);
+			assert.strictEqual(await keptResult, 'open');
+			assert.strictEqual((await mastodonGet('/api/v1/accounts/verify_credentials', mine.token)).status, 200);
 		});
 
 		test('closes the connection of a token revoked through the Misskey API', async () => {
@@ -1672,7 +1675,7 @@ describe('Mastodon API', () => {
 			const appResult = closed(wsApp, 1500);
 			await api('i/regenerate-token', { password: 'test' }, user);
 			assert.strictEqual(await nativeResult, 1008);
-			assert.strictEqual(await appResult, null);
+			assert.strictEqual(await appResult, 'open');
 		});
 	});
 });
