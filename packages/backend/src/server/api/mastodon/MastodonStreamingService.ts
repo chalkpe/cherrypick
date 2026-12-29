@@ -101,18 +101,18 @@ function streamKey(name: string, params: { tag?: string; list?: string }): strin
 /**
  * Whether an internal event invalidates the credential a streaming connection was opened with.
  * The same rules as the Misskey streaming API: only the connections of the token that was revoked or regenerated are closed.
- * `appId` is the ID of the access token of an app, or null for a connection opened with the native token of the user.
+ * `tokenId` is the ID of the access token of an app, or null for a connection opened with the native token of the user.
  */
-export function internalEventClosesConnection(message: GlobalEvents['internal']['payload'], connection: { userId: string; appId: string | null }): boolean {
+export function internalEventClosesConnection(message: GlobalEvents['internal']['payload'], connection: { userId: string; tokenId: string | null }): boolean {
 	switch (message.type) {
 		case 'userChangeSuspendedState':
 			return message.body.isSuspended && message.body.id === connection.userId;
 		case 'userChangeDeletedState':
 			return message.body.isDeleted && message.body.id === connection.userId;
 		case 'userTokenRegenerated':
-			return message.body.id === connection.userId && connection.appId == null;
+			return message.body.id === connection.userId && connection.tokenId == null;
 		case 'accessTokenRevoked':
-			return message.body.userId === connection.userId && connection.appId != null && message.body.id === connection.appId;
+			return message.body.userId === connection.userId && connection.tokenId != null && message.body.id === connection.tokenId;
 		default:
 			return false;
 	}
@@ -131,7 +131,7 @@ export class MastodonStreamingService implements OnApplicationShutdown {
 	#globalEv = new EventEmitter();
 	#connections = new Map<WebSocket.WebSocket, number>();
 	/** Authenticated connections by user, to close them when their credential stops being valid */
-	#userConnections = new Map<string, Map<WebSocket.WebSocket, { appId: string | null }>>();
+	#userConnections = new Map<string, Map<WebSocket.WebSocket, { tokenId: string | null }>>();
 	#cleanConnectionsIntervalId: NodeJS.Timeout | null = null;
 
 	constructor(
@@ -191,8 +191,8 @@ export class MastodonStreamingService implements OnApplicationShutdown {
 		const connections = this.#userConnections.get(userId);
 		if (connections == null) return;
 
-		for (const [ws, { appId }] of connections) {
-			if (internalEventClosesConnection(message, { userId, appId })) {
+		for (const [ws, { tokenId }] of connections) {
+			if (internalEventClosesConnection(message, { userId, tokenId })) {
 				// The connection stops receiving once it is closing
 				ws.close(1008);
 			}
@@ -294,7 +294,7 @@ export class MastodonStreamingService implements OnApplicationShutdown {
 			connections = new Map();
 			this.#userConnections.set(userId, connections);
 		}
-		connections.set(ws, { appId: app?.id ?? null });
+		connections.set(ws, { tokenId: app?.id ?? null });
 	}
 
 	private removeUserConnection(userId: string, ws: WebSocket.WebSocket): void {

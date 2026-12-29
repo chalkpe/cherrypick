@@ -10,9 +10,9 @@ import { MastodonOAuthService } from '@/server/api/mastodon/MastodonOAuthService
 
 type InternalEvent = Parameters<typeof internalEventClosesConnection>[0];
 
-const native = { userId: 'alice', appId: null };
-const app = { userId: 'alice', appId: 'token-1' };
-const otherApp = { userId: 'alice', appId: 'token-2' };
+const native = { userId: 'alice', tokenId: null };
+const app = { userId: 'alice', tokenId: 'token-1' };
+const otherApp = { userId: 'alice', tokenId: 'token-2' };
 
 describe('Mastodon streaming credentials', () => {
 	describe('internal events that close a connection', () => {
