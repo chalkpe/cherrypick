@@ -12,6 +12,7 @@ on:
       # for the Mastodon-compatible API
       - packages/megalodon/**
       - .github/workflows/test-backend.yml
+      - .github/cherrypick/configure-test.mjs
       - .github/cherrypick/test.yml
   pull_request:
     branches-ignore:
@@ -23,6 +24,7 @@ on:
       # for the Mastodon-compatible API
       - packages/megalodon/**
       - .github/workflows/test-backend.yml
+      - .github/cherrypick/configure-test.mjs
       - .github/cherrypick/test.yml
   workflow_dispatch:
 
@@ -44,18 +46,18 @@ jobs:
       postgres:
         image: postgres:18
         ports:
-          - 54312:5432
+          - 5432
         env:
           POSTGRES_DB: test-cherrypick
           POSTGRES_HOST_AUTH_METHOD: trust
       redis:
         image: redis:8
         ports:
-          - 56312:6379
+          - 6379
       meilisearch:
         image: getmeili/meilisearch:v1.56.1
         ports:
-          - 57712:7700
+          - 7700
         env:
           MEILI_NO_ANALYTICS: true
           MEILI_ENV: development
@@ -78,8 +80,10 @@ jobs:
     - run: pnpm i --frozen-lockfile
     - name: Check pnpm-lock.yaml
       run: git diff --exit-code pnpm-lock.yaml
-    - name: Copy Configure
-      run: cp .github/cherrypick/test.yml .config
+    - name: Configure test services
+      env:
+        JOB_SERVICES: ${{ toJSON(job.services) }}
+      run: node .github/cherrypick/configure-test.mjs .
     - name: Build
       run: pnpm build
     - name: Test
@@ -109,14 +113,14 @@ jobs:
       postgres:
         image: postgres:18
         ports:
-          - 54312:5432
+          - 5432
         env:
           POSTGRES_DB: test-cherrypick
           POSTGRES_HOST_AUTH_METHOD: trust
       redis:
         image: redis:8
         ports:
-          - 56312:6379
+          - 6379
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -132,8 +136,10 @@ jobs:
       - run: pnpm i --frozen-lockfile
       - name: Check pnpm-lock.yaml
         run: git diff --exit-code pnpm-lock.yaml
-      - name: Copy Configure
-        run: cp .github/cherrypick/test.yml .config
+      - name: Configure test services
+        env:
+          JOB_SERVICES: ${{ toJSON(job.services) }}
+        run: node .github/cherrypick/configure-test.mjs .
       - name: Build
         run: pnpm build
       - name: Test
@@ -158,7 +164,7 @@ jobs:
       postgres:
         image: postgres:18
         ports:
-          - 54312:5432
+          - 5432
         env:
           POSTGRES_DB: test-cherrypick
           POSTGRES_HOST_AUTH_METHOD: trust
@@ -177,11 +183,13 @@ jobs:
       - run: pnpm i --frozen-lockfile
       - name: Check pnpm-lock.yaml
         run: git diff --exit-code pnpm-lock.yaml
-      - name: Copy Configure
-        run: cp .github/cherrypick/test.yml .config
+      - name: Configure test services
+        env:
+          JOB_SERVICES: ${{ toJSON(job.services) }}
+        run: node .github/cherrypick/configure-test.mjs .
       - name: Build
         run: pnpm build-pre && pnpm --filter backend... build
       - name: Run migrations
-        run: CHERRYPICK_CONFIG_YML=test.yml pnpm --filter backend migrate
+        run: pnpm --filter backend migrate
       - name: Check no migrations are remaining
-        run: CHERRYPICK_CONFIG_YML=test.yml pnpm --filter backend check-migrations
+        run: pnpm --filter backend check-migrations
