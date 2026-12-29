@@ -1542,4 +1542,137 @@ describe('Mastodon API', () => {
 			assert.strictEqual(res.status, 413);
 		});
 	});
+
+	describe('Streaming connections of tokens that stop being valid', () => {
+		let owner: misskey.entities.SignupResponse;
+
+		beforeAll(async () => {
+			owner = await signup({ username: 'owner' });
+		});
+
+		async function issueTokenFor(user: misskey.entities.SignupResponse): Promise<{ token: string; app: RegisteredApp }> {
+			const app = await (await registerApp()).json() as RegisteredApp;
+			const code = await authorize(app, user);
+			const token = await (await requestToken({
+				grant_type: 'authorization_code',
+				client_id: app.client_id,
+				client_secret: app.client_secret,
+				redirect_uri: redirectUri,
+				code,
+			})).json() as { access_token: string };
+			return { token: token.access_token, app };
+		}
+
+		async function open(token: string): Promise<WebSocket> {
+			const ws = new WebSocket(`ws://127.0.0.1:${port}/api/v1/streaming?stream=user`, token);
+			await new Promise((resolve, reject) => {
+				ws.once('open', resolve);
+				ws.once('error', reject);
+			});
+			onTestFinished(() => ws.close());
+			return ws;
+		}
+
+		/** The close code, or null when the connection stays open */
+		function closed(ws: WebSocket, timeout = 3000): Promise<number | null> {
+			return new Promise(resolve => {
+				if (ws.readyState === WebSocket.CLOSED) return resolve(null);
+				const timer = setTimeout(() => resolve(null), timeout);
+				ws.once('close', code => {
+					clearTimeout(timer);
+					resolve(code);
+				});
+			});
+		}
+
+		test('refuses a deleted account', async () => {
+			const user = await signup();
+			const { token } = await issueTokenFor(user);
+			await api('i/delete-account', { password: 'test' }, user);
+			const ws = new WebSocket(`ws://127.0.0.1:${port}/api/v1/streaming?stream=user`, token);
+			ws.on('error', () => {});
+			const status = await new Promise<number>(resolve => {
+				ws.once('unexpected-response', (_req, res) => resolve(res.statusCode ?? 0));
+				ws.once('open', () => resolve(101));
+			});
+			ws.terminate();
+			assert.ok(status === 401 || status === 403, `status ${status}`);
+		});
+
+		test('closes the connection of a suspended account', async () => {
+			const user = await signup();
+			const { token } = await issueTokenFor(user);
+			const ws = await open(token);
+			const result = closed(ws);
+			await api('admin/suspend-user', { userId: user.id }, alice);
+			assert.strictEqual(await result, 1008);
+		});
+
+		test('closes the connection of an account that is being deleted', async () => {
+			const user = await signup();
+			const { token } = await issueTokenFor(user);
+			const ws = await open(token);
+			const result = closed(ws);
+			await api('i/delete-account', { password: 'test' }, user);
+			assert.strictEqual(await result, 1008);
+		});
+
+		test('closes the connection of a revoked token only, keeping the other apps of the user', async () => {
+			const user = await signup();
+			const revoked = await issueTokenFor(user);
+			const kept = await issueTokenFor(user);
+			const wsRevoked = await open(revoked.token);
+			const wsKept = await open(kept.token);
+			const result = closed(wsRevoked);
+			const keptResult = closed(wsKept, 1500);
+
+			const res = await fetch(`${host}/oauth/revoke`, {
+				method: 'POST',
+				body: new URLSearchParams({ client_id: revoked.app.client_id, client_secret: revoked.app.client_secret, token: revoked.token }),
+			});
+			assert.strictEqual(res.status, 200);
+
+			assert.strictEqual(await result, 1008);
+			assert.strictEqual(await keptResult, null);
+		});
+
+		test('answers 200 and keeps connections when the token to revoke does not exist', async () => {
+			const user = await signup();
+			const mine = await issueTokenFor(user);
+			const ws = await open(mine.token);
+			const keptResult = closed(ws, 1500);
+			const res = await fetch(`${host}/oauth/revoke`, {
+				method: 'POST',
+				body: new URLSearchParams({ client_id: mine.app.client_id, client_secret: mine.app.client_secret, token: 'does-not-exist' }),
+			});
+			assert.strictEqual(res.status, 200);
+			assert.strictEqual(await keptResult, null);
+		});
+
+		test('closes the connection of a token revoked through the Misskey API', async () => {
+			const user = await signup();
+			const { token } = await issueTokenFor(user);
+			const ws = await open(token);
+			const result = closed(ws);
+			const res = await fetch(`${host}/api/i/revoke-token`, {
+				method: 'POST',
+				headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+				body: JSON.stringify({ token }),
+			});
+			assert.ok(res.status === 204 || res.status === 200);
+			assert.strictEqual(await result, 1008);
+		});
+
+		test('closes the connections of the native token when it is regenerated, keeping those of apps', async () => {
+			const user = await signup();
+			const app = await issueTokenFor(user);
+			const wsNative = await open(user.token);
+			const wsApp = await open(app.token);
+			const nativeResult = closed(wsNative);
+			const appResult = closed(wsApp, 1500);
+			await api('i/regenerate-token', { password: 'test' }, user);
+			assert.strictEqual(await nativeResult, 1008);
+			assert.strictEqual(await appResult, null);
+		});
+	});
 });

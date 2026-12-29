@@ -195,6 +195,7 @@ describe('Mastodon authorization', () => {
 			{} as never,
 			{ getLogger: () => ({ info: () => {}, error: () => {} }) } as never,
 			{} as never,
+			{ publishInternalEvent: () => {} } as never,
 		);
 		const reply = {
 			status: 0,
@@ -333,6 +334,7 @@ describe('Mastodon authorization code grant', () => {
 			{ gen: () => '0000000000', parse: () => ({ date: new Date(0) }) } as never,
 			{ getLogger: () => ({ info: () => {}, error: () => {} }) } as never,
 			{} as never,
+			{ publishInternalEvent: () => {} } as never,
 		);
 		return { oauth, issued, sessions: () => sessions };
 	}

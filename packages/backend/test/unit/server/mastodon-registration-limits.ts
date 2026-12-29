@@ -129,6 +129,7 @@ describe('Mastodon authorization session limits', () => {
 			{ gen: () => 'session-id' } as never,
 			{ getLogger: () => ({ info: () => {}, error: () => {} }) } as never,
 			rateLimiter as never,
+			{ publishInternalEvent: () => {} } as never,
 		);
 		return { service, sessions, rateLimiter };
 	}

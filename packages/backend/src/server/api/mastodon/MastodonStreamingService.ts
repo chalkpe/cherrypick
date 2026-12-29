@@ -13,6 +13,7 @@ import { DI } from '@/di-symbols.js';
 import { bindThis } from '@/decorators.js';
 import type { MiLocalUser } from '@/models/User.js';
 import type { MiAccessToken } from '@/models/AccessToken.js';
+import type { GlobalEvents } from '@/core/GlobalEventService.js';
 import type { Packed } from '@/misc/json-schema.js';
 import { NoteEntityService } from '@/core/entities/NoteEntityService.js';
 import { LoggerService } from '@/core/LoggerService.js';
@@ -98,6 +99,26 @@ function streamKey(name: string, params: { tag?: string; list?: string }): strin
 }
 
 /**
+ * Whether an internal event invalidates the credential a streaming connection was opened with.
+ * The same rules as the Misskey streaming API: only the connections of the token that was revoked or regenerated are closed.
+ * `appId` is the ID of the access token of an app, or null for a connection opened with the native token of the user.
+ */
+export function internalEventClosesConnection(message: GlobalEvents['internal']['payload'], connection: { userId: string; appId: string | null }): boolean {
+	switch (message.type) {
+		case 'userChangeSuspendedState':
+			return message.body.isSuspended && message.body.id === connection.userId;
+		case 'userChangeDeletedState':
+			return message.body.isDeleted && message.body.id === connection.userId;
+		case 'userTokenRegenerated':
+			return message.body.id === connection.userId && connection.appId == null;
+		case 'accessTokenRevoked':
+			return message.body.userId === connection.userId && connection.appId != null && message.body.id === connection.appId;
+		default:
+			return false;
+	}
+}
+
+/**
  * Mastodon-compatible streaming API (/api/v1/streaming).
  *
  * Each WebSocket connection drives a regular Misskey stream Connection through an in-memory socket,
@@ -109,6 +130,8 @@ export class MastodonStreamingService implements OnApplicationShutdown {
 	#wss: WebSocket.WebSocketServer;
 	#globalEv = new EventEmitter();
 	#connections = new Map<WebSocket.WebSocket, number>();
+	/** Authenticated connections by user, to close them when their credential stops being valid */
+	#userConnections = new Map<string, Map<WebSocket.WebSocket, { appId: string | null }>>();
 	#cleanConnectionsIntervalId: NodeJS.Timeout | null = null;
 
 	constructor(
@@ -150,8 +173,30 @@ export class MastodonStreamingService implements OnApplicationShutdown {
 
 	@bindThis
 	private onRedisMessage(_: string, data: string): void {
-		if (this.#globalEv.listenerCount('message') === 0) return;
-		this.#globalEv.emit('message', JSON.parse(data));
+		const hasConnections = this.#globalEv.listenerCount('message') > 0;
+		if (!hasConnections && this.#userConnections.size === 0) return;
+
+		const parsed = JSON.parse(data);
+		if (parsed.channel === 'internal') this.onInternalEvent(parsed.message);
+		if (hasConnections) this.#globalEv.emit('message', parsed);
+	}
+
+	@bindThis
+	private onInternalEvent(message: GlobalEvents['internal']['payload']): void {
+		const userId = message.type === 'accessTokenRevoked' ? message.body.userId
+			: message.type === 'userChangeSuspendedState' || message.type === 'userChangeDeletedState' || message.type === 'userTokenRegenerated' ? message.body.id
+				: null;
+		if (userId == null) return;
+
+		const connections = this.#userConnections.get(userId);
+		if (connections == null) return;
+
+		for (const [ws, { appId }] of connections) {
+			if (internalEventClosesConnection(message, { userId, appId })) {
+				// The connection stops receiving once it is closing
+				ws.close(1008);
+			}
+		}
 	}
 
 	/**
@@ -195,23 +240,23 @@ export class MastodonStreamingService implements OnApplicationShutdown {
 			return;
 		}
 
-		if (user?.isSuspended) {
+		if (user?.isSuspended || user?.isDeleted) {
 			socket.write('HTTP/1.1 403 Forbidden\r\n\r\n');
 			socket.destroy();
 			return;
 		}
 
 		const contextId = ContextIdFactory.create();
-		this.moduleRef.registerRequestByContextId<ConnectionRequest>({ user, token: app }, contextId);
+		this.moduleRef.registerRequestByContextId<ConnectionRequest>({ user, token: app, credential: token }, contextId);
 		const connection = await this.moduleRef.create(MainStreamConnection, contextId);
 		await connection.init();
 
 		this.#wss.handleUpgrade(request, socket, head, (ws) => {
-			this.onConnection(ws, connection, user, url.searchParams);
+			this.onConnection(ws, connection, user, url.searchParams, app);
 		});
 	}
 
-	private async onConnection(ws: WebSocket.WebSocket, connection: MainStreamConnection, me: MiLocalUser | null, query: URLSearchParams): Promise<void> {
+	private async onConnection(ws: WebSocket.WebSocket, connection: MainStreamConnection, me: MiLocalUser | null, query: URLSearchParams, app: MiAccessToken | null = null): Promise<void> {
 		const ev = new EventEmitter();
 		const onMessage = (data: { channel: string; message: unknown }) => ev.emit(data.channel, data.message);
 		this.#globalEv.on('message', onMessage);
@@ -220,6 +265,7 @@ export class MastodonStreamingService implements OnApplicationShutdown {
 		await connection.listen(ev, bridge.misskeySocket as unknown as WebSocket.WebSocket);
 
 		this.#connections.set(ws, Date.now());
+		if (me != null) this.addUserConnection(me.id, ws, app);
 		ws.on('pong', () => this.#connections.set(ws, Date.now()));
 
 		ws.once('close', () => {
@@ -227,6 +273,7 @@ export class MastodonStreamingService implements OnApplicationShutdown {
 			connection.dispose();
 			this.#globalEv.off('message', onMessage);
 			this.#connections.delete(ws);
+			if (me != null) this.removeUserConnection(me.id, ws);
 		});
 
 		ws.on('message', (data) => bridge.onClientMessage(data.toString()));
@@ -239,6 +286,22 @@ export class MastodonStreamingService implements OnApplicationShutdown {
 				list: query.get('list') ?? undefined,
 			});
 		}
+	}
+
+	private addUserConnection(userId: string, ws: WebSocket.WebSocket, app: MiAccessToken | null): void {
+		let connections = this.#userConnections.get(userId);
+		if (connections == null) {
+			connections = new Map();
+			this.#userConnections.set(userId, connections);
+		}
+		connections.set(ws, { appId: app?.id ?? null });
+	}
+
+	private removeUserConnection(userId: string, ws: WebSocket.WebSocket): void {
+		const connections = this.#userConnections.get(userId);
+		if (connections == null) return;
+		connections.delete(ws);
+		if (connections.size === 0) this.#userConnections.delete(userId);
 	}
 
 	@bindThis
@@ -256,11 +319,13 @@ export class MastodonStreamingService implements OnApplicationShutdown {
 /**
  * Translates between one Mastodon streaming client and one Misskey stream Connection.
  */
-class MastodonStreamBridge {
+export class MastodonStreamBridge {
 	/** The socket the Misskey Connection reads from and writes to */
 	public readonly misskeySocket = Object.defineProperties(Object.assign(new EventEmitter(), {
 		send: (data: string) => this.onMisskeyMessage(data),
 		terminate: () => this.ws.terminate(),
+		// Connection closes its socket when it finds that the credential is no longer valid
+		close: (code?: number) => this.ws.close(code),
 	}), {
 		readyState: {
 			// Connection ignores messages unless its socket is open, so mirror the client socket
