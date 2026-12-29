@@ -7,7 +7,9 @@ process.env.NODE_ENV = 'test';
 
 import * as assert from 'assert';
 import { createHash, randomBytes } from 'node:crypto';
+import { watch } from 'node:fs';
 import { readFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import { beforeAll, describe, onTestFinished, test } from 'vitest';
 import WebSocket from 'ws';
 import { api, port, signup, uploadFile } from '../utils.js';
@@ -1403,6 +1405,141 @@ describe('Mastodon API', () => {
 			assert.strictEqual((await mastodonSend('DELETE', `/api/v1/statuses/${statusId}?delete_media=true`, token)).status, 200);
 
 			assert.strictEqual(await fileExists(user, fileId), true);
+		});
+	});
+	describe('Authentication before files are saved', () => {
+		let mallory: misskey.entities.SignupResponse;
+		let malloryToken: string;
+
+		beforeAll(async () => {
+			mallory = await signup({ username: 'mallory' });
+			malloryToken = await issueToken(mallory);
+		});
+
+		async function issueScopedToken(user: misskey.entities.SignupResponse, scope: string): Promise<string> {
+			const app = await (await registerApp({ scopes: scope })).json() as RegisteredApp;
+			const code = await authorize(app, user, { scope });
+			const token = await (await requestToken({
+				grant_type: 'authorization_code',
+				client_id: app.client_id,
+				client_secret: app.client_secret,
+				redirect_uri: redirectUri,
+				code,
+			})).json() as { access_token: string };
+			return token.access_token;
+		}
+
+		/**
+		 * Names of the temporary files created while running the request.
+		 * The multipart plugin removes them once the response is sent, so they have to be watched for while it runs.
+		 */
+		async function createdTemporaryFiles(run: () => Promise<void>): Promise<string[]> {
+			const created = new Set<string>();
+			const watcher = watch(tmpdir(), (_event, name) => {
+				if (name != null && name.startsWith('tmp-')) created.add(name);
+			});
+			try {
+				await new Promise(resolve => setTimeout(resolve, 200));
+				await run();
+				await new Promise(resolve => setTimeout(resolve, 500));
+			} finally {
+				watcher.close();
+			}
+			return [...created];
+		}
+
+		async function uploadForm(megabytes = 1): Promise<FormData> {
+			const form = new FormData();
+			form.append('description', 'alt');
+			form.append('file', new Blob([new Uint8Array(megabytes * 1024 * 1024)], { type: 'image/jpeg' }), 'big.jpg');
+			return form;
+		}
+
+		async function sendForm(method: string, path: string, form: FormData, accessToken?: string): Promise<Response> {
+			return await fetch(`${host}${path}`, {
+				method,
+				headers: accessToken ? { Authorization: `Bearer ${accessToken}` } : {},
+				body: form,
+				signal: AbortSignal.timeout(15000),
+			});
+		}
+
+		async function assertNoFileSaved(run: () => Promise<Response>, status: number): Promise<void> {
+			const created = await createdTemporaryFiles(async () => {
+				const res = await run();
+				assert.strictEqual(res.status, status);
+				await res.arrayBuffer();
+			});
+			assert.deepStrictEqual(created, []);
+		}
+
+		for (const [method, path] of [['POST', '/api/v1/media'], ['POST', '/api/v2/media'], ['PATCH', '/api/v1/accounts/update_credentials']] as const) {
+			describe(`${method} ${path}`, () => {
+				test('rejects a request without a token before saving the file', async () => {
+					await assertNoFileSaved(async () => await sendForm(method, path, await uploadForm(8)), 401);
+				});
+
+				test('rejects an unknown token before saving the file', async () => {
+					await assertNoFileSaved(async () => await sendForm(method, path, await uploadForm(), 'unknown'), 401);
+				});
+
+				test('rejects a token without the permission before saving the file', async () => {
+					const readOnly = await issueScopedToken(mallory, 'read');
+					await assertNoFileSaved(async () => await sendForm(method, path, await uploadForm(), readOnly), 403);
+				});
+
+				test('rejects a suspended account before saving the file', async () => {
+					const user = await signup();
+					const token = await issueToken(user);
+					await api('admin/suspend-user', { userId: user.id }, alice);
+					await assertNoFileSaved(async () => await sendForm(method, path, await uploadForm(), token), 403);
+				});
+			});
+		}
+
+		test('never saves files sent to an unauthenticated route that takes none', async () => {
+			await assertNoFileSaved(async () => await sendForm('POST', '/api/v1/apps', await (async () => {
+				const form = await uploadForm();
+				form.append('client_name', 'files');
+				form.append('redirect_uris', redirectUri);
+				return form;
+			})()), 200);
+		});
+
+		test('never saves files sent to a route that takes none with a token', async () => {
+			await assertNoFileSaved(async () => await sendForm('POST', '/api/v1/statuses', await (async () => {
+				const form = await uploadForm();
+				form.append('status', 'with a stray file');
+				return form;
+			})(), malloryToken), 200);
+		});
+
+		test('keeps the status of the media upload of a valid token', async () => {
+			const res = await sendForm('POST', '/api/v2/media', await (async () => {
+				const form = new FormData();
+				form.append('file', new Blob([new Uint8Array(await readFile(new URL('../resources/192.jpg', import.meta.url)))], { type: 'image/jpeg' }), 'a.jpg');
+				return form;
+			})(), malloryToken);
+			assert.strictEqual(res.status, 200);
+		});
+
+		test('still reads the fields of a multipart form without signing in', async () => {
+			const form = new FormData();
+			form.append('client_name', 'multipart');
+			form.append('redirect_uris', redirectUri);
+			form.append('scopes', 'read');
+			const res = await sendForm('POST', '/api/v1/apps', form);
+			assert.strictEqual(res.status, 200);
+			const app = await res.json() as RegisteredApp;
+			const token = await requestToken({ grant_type: 'client_credentials', client_id: app.client_id, client_secret: app.client_secret, scope: 'read' });
+			assert.notStrictEqual(token.status, 500);
+		});
+
+		test('keeps the answer to more than four files', async () => {
+			const form = new FormData();
+			for (let i = 0; i < 5; i++) form.append(`file${i}`, new Blob([new Uint8Array(10)]), `${i}.jpg`);
+			const res = await sendForm('POST', '/api/v1/media', form, malloryToken);
+			assert.strictEqual(res.status, 413);
 		});
 	});
 });
