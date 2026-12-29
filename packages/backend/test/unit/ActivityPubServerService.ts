@@ -83,7 +83,8 @@ describe('ActivityPubServerService inbox access control', () => {
 				headers,
 				httpVersion: '1.1',
 			},
-			rawBody: Buffer.from(body),
+			// Fastify의 실제 요청과 마찬가지로 원본 바이트열은 요청 데코레이터로 전달한다
+			getDecorator: () => Buffer.from(body),
 			body: JSON.parse(body),
 		};
 

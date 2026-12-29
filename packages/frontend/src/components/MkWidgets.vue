@@ -26,15 +26,19 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<header draggable="true" @dragstart.stop="dragStart">
 						<span :class="$style.widgetContainerHandle"><i class="ti ti-menu"></i></span>
 						<span :class="$style.widgetName">{{ i18n.ts._widgets[item.name as typeof widgetDefs[number]] }}</span>
-						<button :class="$style.widgetContainerConfig" class="_button" :aria-label="i18n.ts.settings" @click.prevent.stop="configWidget(item.id)"><i class="ti ti-settings"></i></button>
+						<button v-if="hasWidgetPermission(item.name)" :class="$style.widgetContainerConfig" class="_button" :aria-label="i18n.ts.settings" @click.prevent.stop="configWidget(item.id)"><i class="ti ti-settings"></i></button>
 						<button :class="$style.widgetContainerRemove" data-testid="customize-container-remove" class="_button" :aria-label="i18n.ts.remove" @click.prevent.stop="removeWidget(item)"><i class="ti ti-x"></i></button>
 					</header>
-					<component :is="`widget-${item.name}`" :ref="(el: any) => widgetRefs[item.id] = el" :class="$style.customizeContainerHandleWidget" :widget="item" @updateProps="updateWidget(item.id, $event)"/>
+					<component :is="`widget-${item.name}`" v-if="hasWidgetPermission(item.name)" :ref="(el: any) => widgetRefs[item.id] = el" :class="$style.customizeContainerHandleWidget" :widget="item" @updateProps="updateWidget(item.id, $event)"/>
+					<MkInfo v-else :class="$style.customizeContainerHandleWidget">{{ i18n.ts.unavailable }}</MkInfo>
 				</div>
 			</template>
 		</MkDraggable>
 	</template>
-	<component :is="`widget-${widget.name}`" v-for="widget in _widgets" v-else :key="widget.id" :ref="(el: any) => widgetRefs[widget.id] = el" :class="$style.widget" :widget="widget" @updateProps="updateWidget(widget.id, $event)" @contextmenu.stop="onContextmenu(widget, $event)"/>
+	<template v-for="widget in _widgets" v-else :key="widget.id">
+		<component :is="`widget-${widget.name}`" v-if="hasWidgetPermission(widget.name)" :ref="(el: any) => widgetRefs[widget.id] = el" :class="$style.widget" :widget="widget" @updateProps="updateWidget(widget.id, $event)" @contextmenu.stop="onContextmenu(widget, $event)"/>
+		<MkInfo v-else :class="$style.widget">{{ i18n.ts.unavailable }}</MkInfo>
+	</template>
 </div>
 </template>
 
@@ -57,8 +61,10 @@ import { genId } from '@/utility/id.js';
 import MkSelect from '@/components/MkSelect.vue';
 import MkButton from '@/components/MkButton.vue';
 import MkDraggable from '@/components/MkDraggable.vue';
-import { widgets as widgetDefs, federationWidgets } from '@/widgets/index.js';
+import MkInfo from '@/components/MkInfo.vue';
+import { widgets as widgetDefs, federationWidgets, moderatorWidgets } from '@/widgets/index.js';
 import * as os from '@/os.js';
+import { iAmModerator } from '@/i.js';
 import { i18n } from '@/i18n.js';
 import { instance } from '@/instance.js';
 import { useMkSelect } from '@/composables/use-mkselect.js';
@@ -68,6 +74,8 @@ const props = defineProps<{
 	widgets: Widget[];
 	edit: boolean;
 }>();
+
+const hasWidgetPermission = (name: string) => iAmModerator || !moderatorWidgets.some(x => x === name);
 
 const _widgetDefs = computed(() => {
 	if (instance.federation === 'none') {
@@ -97,7 +105,7 @@ const {
 	model: widgetAdderSelected,
 	def: widgetAdderSelectedDef,
 } = useMkSelect({
-	items: computed(() => [{ label: i18n.ts.none, value: null }, ..._widgetDefs.value.map(x => ({ label: i18n.ts._widgets[x], value: x }))]),
+	items: computed(() => [{ label: i18n.ts.none, value: null }, ..._widgetDefs.value.filter(hasWidgetPermission).map(x => ({ label: i18n.ts._widgets[x], value: x }))]),
 	initialValue: null,
 });
 

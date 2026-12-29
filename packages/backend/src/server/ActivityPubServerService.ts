@@ -8,10 +8,8 @@ import { ChatRoomChannelService } from '@/core/ChatRoomChannelService.js';
 import { ChatInviteLinkService } from '@/core/ChatInviteLinkService.js';
 import { IncomingMessage } from 'node:http';
 import { Inject, Injectable } from '@nestjs/common';
-import fastifyAccepts from '@fastify/accepts';
 import httpSignature from '@peertube/http-signature';
 import { Brackets, In, IsNull, LessThan, Not } from 'typeorm';
-import accepts from 'accepts';
 import { vary } from 'vary';
 import secureJson from 'secure-json-parse';
 import { DI } from '@/di-symbols.js';
@@ -40,11 +38,13 @@ import * as Acct from '@/misc/acct.js';
 import { FanoutTimelineEndpointService } from '@/core/FanoutTimelineEndpointService.js';
 import { ActivityPubAccessControlService } from '@/core/ActivityPubAccessControlService.js';
 import { ApDbResolverService } from '@/core/activitypub/ApDbResolverService.js';
+import { negotiateMediaType } from './negotiate-media-type.js';
 import type { FastifyInstance, FastifyRequest, FastifyReply, FastifyPluginOptions, FastifyBodyParser } from 'fastify';
 import type { FindOptionsWhere } from 'typeorm';
 
 const ACTIVITY_JSON = 'application/activity+json; charset=utf-8';
 const LD_JSON = 'application/ld+json; profile="https://www.w3.org/ns/activitystreams"; charset=utf-8';
+const inboxRawBody = Symbol('inboxRawBody');
 
 // @peertube/http-signature prefers an X-Date header over Date when it checks
 // clock skew, so an attacker can replay an old signed request together with a
@@ -151,7 +151,7 @@ export class ActivityPubServerService {
 
 	@bindThis
 	private setResponseType(request: FastifyRequest, reply: FastifyReply): void {
-		const accept = request.accepts().type([ACTIVITY_JSON, LD_JSON]);
+		const accept = negotiateMediaType(request.raw, [ACTIVITY_JSON, LD_JSON]);
 		if (accept === LD_JSON) {
 			reply.type(LD_JSON);
 		} else {
@@ -250,13 +250,14 @@ export class ActivityPubServerService {
 				return;
 			}
 
-			if (request.rawBody == null) {
+			const rawBody = request.getDecorator<Buffer | null>(inboxRawBody);
+			if (rawBody == null) {
 				// Bad request
 				reply.code(400);
 				return;
 			}
 
-			const hash = crypto.createHash('sha256').update(request.rawBody).digest('base64');
+			const hash = crypto.createHash('sha256').update(rawBody).digest('base64');
 
 			if (hash !== digestValue) {
 				// Invalid digest
@@ -575,7 +576,7 @@ export class ActivityPubServerService {
 			// 出し分けず、常に除外する（署名済みの直接取得でのみアクセス可能）。
 			.filter(note => note.deliveryTargets == null);
 
-		const renderedNotes = await Promise.all(pinnedNotes.map(note => this.apRendererService.renderNote(note)));
+		const renderedNotes = await Promise.all(pinnedNotes.map(note => this.apRendererService.renderNote(note, false)));
 
 		const rendered = this.apRendererService.renderOrderedCollection(
 			`${this.config.url}/users/${userId}/collections/featured`,
@@ -781,13 +782,14 @@ export class ActivityPubServerService {
 				};
 			},
 			deriveConstraint(request: IncomingMessage) {
-				const accepted = accepts(request).type(['html', ACTIVITY_JSON, LD_JSON]);
-				if (accepted === false) return null;
-				return accepted !== 'html' ? 'ap' : 'html';
+				const accepted = negotiateMediaType(request, ['text/html', ACTIVITY_JSON, LD_JSON]);
+				if (accepted == null) return null;
+				return accepted === 'text/html' ? 'html' : 'ap';
 			},
 		});
 
-		const almostDefaultJsonParser: FastifyBodyParser<Buffer> = function (request, rawBody, done) {
+		fastify.decorateRequest(inboxRawBody, null);
+		const activityPubJsonParser: FastifyBodyParser<Buffer> = function (request, rawBody, done) {
 			if (rawBody.length === 0) {
 				const err = new Error('Body cannot be empty!') as any;
 				err.statusCode = 400;
@@ -799,6 +801,8 @@ export class ActivityPubServerService {
 					protoAction: 'ignore',
 					constructorAction: 'ignore',
 				});
+				// Digest の検証には JSON の空白や改行も含め、受信時のバイト列をそのまま使う
+				request.setDecorator(inboxRawBody, rawBody);
 				done(null, json);
 			} catch (err: any) {
 				err.statusCode = 400;
@@ -806,13 +810,8 @@ export class ActivityPubServerService {
 			}
 		};
 
-		fastify.register(fastifyAccepts);
-
-		// raw-body shares `request.raw` with the body parser, so a string parser here would switch that stream
-		// to string mode and break raw-body. Keep only the `parseAs: 'buffer'` parsers below. The rest get 415 error.
 		fastify.removeAllContentTypeParsers();
-		fastify.addContentTypeParser('application/activity+json', { parseAs: 'buffer' }, almostDefaultJsonParser);
-		fastify.addContentTypeParser('application/ld+json', { parseAs: 'buffer' }, almostDefaultJsonParser);
+		fastify.addContentTypeParser(['application/activity+json', 'application/ld+json'], { parseAs: 'buffer' }, activityPubJsonParser);
 
 		fastify.addHook('onRequest', (request, reply, done) => {
 			reply.header('Access-Control-Allow-Headers', 'Accept');
@@ -824,8 +823,8 @@ export class ActivityPubServerService {
 
 		//#region Routing
 		// inbox (limit: 64kb)
-		fastify.post('/inbox', { config: { rawBody: true }, bodyLimit: 1024 * 64 }, async (request, reply) => await this.inbox(request, reply));
-		fastify.post('/users/:user/inbox', { config: { rawBody: true }, bodyLimit: 1024 * 64 }, async (request, reply) => await this.inbox(request, reply));
+		fastify.post('/inbox', { bodyLimit: 1024 * 64 }, async (request, reply) => await this.inbox(request, reply));
+		fastify.post('/users/:user/inbox', { bodyLimit: 1024 * 64 }, async (request, reply) => await this.inbox(request, reply));
 
 		// note
 		fastify.get<{ Params: { note: string; } }>('/notes/:note', { constraints: { apOrHtml: 'ap' } }, async (request, reply) => {

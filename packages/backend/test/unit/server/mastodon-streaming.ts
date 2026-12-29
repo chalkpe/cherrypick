@@ -84,7 +84,7 @@ describe('Mastodon streaming backpressure', () => {
 	])('disconnects $name through the Misskey connection', async ({ bufferedAmount, payload }) => {
 		const { sent, ws, bridgeSocket } = await connect();
 		const connection = new MainStreamConnection(
-			{} as never, {} as never, {} as never, {} as never, {} as never, {} as never,
+			{} as never, {} as never, {} as never, {} as never, {} as never, {} as never, {} as never, {} as never,
 			{ user: null, token: null },
 		);
 		await connection.listen(new EventEmitter(), bridgeSocket);

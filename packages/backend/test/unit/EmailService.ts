@@ -9,7 +9,7 @@ import type { MiMeta, UserProfilesRepository } from '@/models/_.js';
 import type { LoggerService } from '@/core/LoggerService.js';
 import type { UtilityService } from '@/core/UtilityService.js';
 import type { HttpRequestService } from '@/core/HttpRequestService.js';
-import { EmailService } from '@/core/EmailService.js';
+import { EmailService } from '@/core/email/EmailService.js';
 
 const sendMail = vi.fn();
 

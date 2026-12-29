@@ -10,7 +10,7 @@ import ms from 'ms';
 import sharp from 'sharp';
 import { In, IsNull } from 'typeorm';
 import fastifyStatic from '@fastify/static';
-import fastifyAccepts from '@fastify/accepts';
+import Negotiator from 'negotiator';
 import { languages } from 'i18n/const';
 import { vary } from 'vary';
 import type { Config } from '@/config.js';
@@ -210,7 +210,6 @@ export class ClientServerService {
 
 	@bindThis
 	public createServer(fastify: FastifyInstance, options: FastifyPluginOptions, done: (err?: Error) => void) {
-		fastify.register(fastifyAccepts);
 		const configUrl = new URL(this.config.url);
 
 		fastify.addHook('onRequest', (request, reply, done) => {
@@ -784,7 +783,7 @@ export class ClientServerService {
 			vary(reply.raw, 'Accept-Language');
 			return await HtmlTemplateService.replyHtml(reply, ChatInvitePage({
 				invite: { url: chatInviteUrl(this.config.url, request.params.code), name: preview.name, description: preview.description, membersCount: preview.membersCount, iconUrl: preview.iconUrl },
-				language: request.headers['accept-language'] != null ? request.accepts().languages([...languages]) || 'ja-JP' : 'ja-JP',
+				language: request.headers['accept-language'] != null ? new Negotiator(request.raw).language([...languages]) || 'ja-JP' : 'ja-JP',
 				...(await this.htmlTemplateService.getCommonData()),
 			}));
 		});

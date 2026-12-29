@@ -126,7 +126,12 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 			}
 
 			let targetLang = ps.targetLang;
-			if (targetLang.includes('-')) targetLang = targetLang.split('-')[0];
+			if (/^zh-(hant|tw|hk|mo)\b/i.test(targetLang)) {
+				// DeepL translates plain "ZH" into Simplified Chinese, so Traditional Chinese needs the explicit "ZH-HANT" code
+				targetLang = 'ZH-HANT';
+			} else if (targetLang.includes('-')) {
+				targetLang = targetLang.split('-')[0];
+			}
 
 			let translationResult;
 			if (translatorType === 'deepl') {

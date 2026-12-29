@@ -94,6 +94,7 @@ function fixture({ detached = true, noteCreatedAt = (_id: string) => new Date(0)
 	// 보존 한도는 실제 기본값(500)을 쓴다. 최신 50개 밖의 세대도 스트림에는 남아 있을 수 있다.
 	const notificationService = new NotificationService({ perUserNotificationsMaxCount: 500 } as any, redis as any, {} as any,
 		{ pack: async (value: unknown) => { if (delivery.packFailure) throw new Error('pack unavailable'); return value; } } as any,
+		{} as any,
 		{ gen: () => String(++nextId), parseFull: (id: string) => ({ date: Number(id), additional: 0n }) } as any,
 		{ publishMainStream: () => { if (delivery.pushFailure) throw new Error('push unavailable'); } } as any, { pushNotification: () => {} } as any, cache as any, {} as any);
 	services.push(notificationService);

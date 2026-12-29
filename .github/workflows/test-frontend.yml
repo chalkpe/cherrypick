@@ -12,6 +12,7 @@ on:
       # for e2e
       - packages/backend/**
       - .github/workflows/test-frontend.yml
+      - .github/cherrypick/configure-test.mjs
       - .github/cherrypick/test.yml
       - package.json
       - scripts/prepare-frontend-e2e.mjs
@@ -25,6 +26,7 @@ on:
       # for e2e
       - packages/backend/**
       - .github/workflows/test-frontend.yml
+      - .github/cherrypick/configure-test.mjs
       - .github/cherrypick/test.yml
       - package.json
       - scripts/prepare-frontend-e2e.mjs
@@ -67,14 +69,14 @@ jobs:
       postgres:
         image: postgres:18
         ports:
-          - 54312:5432
+          - 5432
         env:
           POSTGRES_DB: test-cherrypick
           POSTGRES_HOST_AUTH_METHOD: trust
       redis:
         image: redis:8
         ports:
-          - 56312:6379
+          - 6379
 
     steps:
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -88,8 +90,10 @@ jobs:
         node-version-file: '.node-version'
         cache: 'pnpm'
     - run: pnpm i --frozen-lockfile
-    - name: Copy Configure
-      run: cp .github/cherrypick/test.yml .config
+    - name: Configure test services
+      env:
+        JOB_SERVICES: ${{ toJSON(job.services) }}
+      run: node .github/cherrypick/configure-test.mjs .
     - name: Build
       run: pnpm build
     - name: Playwright install

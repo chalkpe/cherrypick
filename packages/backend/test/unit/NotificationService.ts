@@ -26,6 +26,7 @@ describe('NotificationService shutdown', () => {
 			} as never,
 			{} as never,
 			{ pack: async () => packed } as never,
+			{} as never,
 			{ gen: () => 'notification', parseFull: () => ({ date: 1, additional: 0n }) } as never,
 			{ publishMainStream } as never,
 			{ pushNotification } as never,

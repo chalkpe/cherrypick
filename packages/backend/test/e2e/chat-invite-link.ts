@@ -4,7 +4,7 @@
  */
 
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
-import { parse } from 'node-html-parser';
+import { findMetaContent, parseUntrustedHtml } from '@/misc/parse-untrusted-html.js';
 import { api, castAsError, origin, relativeFetch, signup, uploadFile } from '../utils.js';
 import type { UserToken } from '../utils.js';
 import { waitForChatNotificationTurn } from '../misc/chat-notification-drain.js';
@@ -122,13 +122,13 @@ describe('그룹 초대 링크', () => {
 			const card = await relativeFetch(`url?url=${encodeURIComponent(link.url)}&lang=ko-KR`);
 			const summary = await card.json() as Record<string, any>;
 			const html = await relativeFetch(`chat/invite/${link.code}`, { headers: { Accept: 'text/html' } });
-			const document = parse(await html.text());
+			const document = parseUntrustedHtml(await html.text());
 
 			expect(preview.status).toBe(200);
 			expect(preview.body).toMatchObject({ iconUrl: updated.body.iconUrl, iconBlurhash: updated.body.iconBlurhash, iconDecorations: updated.body.iconDecorations });
 			expect(summary.chatInvite.iconUrl).toBe(updated.body.iconUrl);
 			expect(summary.chatInvite.iconDecorations).toEqual(updated.body.iconDecorations);
-			expect(document.querySelector('meta[property="og:image"]')?.getAttribute('content')).toBe(updated.body.iconUrl);
+			expect(findMetaContent(document, 'property', 'og:image')).toBe(updated.body.iconUrl);
 			expect(await memberIds(room.id)).toEqual([]);
 			expect((await api('chat/rooms/invitations/outbox', { roomId: room.id }, owner)).body).toEqual([]);
 		});
@@ -165,7 +165,7 @@ describe('그룹 초대 링크', () => {
 			expect(htmlBody).toContain(`<meta property="og:title" content="${room.name}"`);
 			expect(htmlBody).toContain('<meta name="robots" content="noindex"');
 			expect(htmlBody).toContain('1 사용자');
-			expect(parse(htmlBody).querySelector('meta[property="og:image"]')?.getAttribute('content')).toBe(room.iconUrl);
+			expect(findMetaContent(parseUntrustedHtml(htmlBody), 'property', 'og:image')).toBe(room.iconUrl);
 			expect(html.headers.get('vary')).toContain('Accept-Language');
 			expect(ap.status).toBe(200);
 			expect(ap.headers.get('cache-control')).toBe('private, no-store');

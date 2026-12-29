@@ -49,6 +49,7 @@ import type { MiDriveFile } from '@/models/DriveFile.js';
 import { GlobalEventService } from '@/core/GlobalEventService.js';
 import { AbuseReportService } from '@/core/AbuseReportService.js';
 import { IdentifiableError } from '@/misc/identifiable-error.js';
+import { isQuote, isRenote } from '@/misc/is-renote.js';
 import { parseRemoteChatDate } from './misc/chat-remote-date.js';
 import { chatNoteText } from './misc/chat-payloads.js';
 import { getApHrefNullable, getApId, getApIds, getApType, getOneApId, isAccept, isActor, isAdd, isAnnounce, isBlock, isCollection, isCollectionOrOrderedCollection, isCreate, isDelete, isEmoji, isFlag, isFollow, isInvite, isJoin, isLike, isMove, isPost, isReject, isRemove, isTombstone, isUndo, isUpdate, validActor, validPost } from './type.js';
@@ -913,6 +914,10 @@ export class ApInboxService {
 
 			if (renote.userHost === null && renote.localOnly) {
 				return 'skip: invalid actor for this activity';
+			}
+
+			if (isRenote(renote) && !isQuote(renote)) {
+				return 'skip: cannot renote pure renote';
 			}
 
 			if (!await this.noteEntityService.isVisibleForMe(renote, actor.id)) {

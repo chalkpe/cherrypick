@@ -12,6 +12,7 @@ import { MiNote } from '@/models/Note.js';
 import { MiNoteCleanupRule } from '@/models/NoteCleanupRule.js';
 import { QueueService } from '@/core/QueueService.js';
 import { CacheService } from '@/core/CacheService.js';
+import { DI } from '@/di-symbols.js';
 import { api, channel, clip, initTestDb, post, relativeFetch, signup, startJobQueue, uploadFile } from '../utils.js';
 import type { UserToken } from '../utils.js';
 import type { INestApplicationContext } from '@nestjs/common';
@@ -111,7 +112,7 @@ afterEach(async () => {
 	if (!users.length) return;
 	const dbQueue = queue.get(QueueService).dbQueue;
 	const cache = queue.get(CacheService);
-	const events = new QueueEvents(dbQueue.name, { connection: dbQueue.opts.connection, prefix: dbQueue.opts.prefix });
+	const events = new QueueEvents(dbQueue.name, { connection: queue.get(DI.redisForJobQueue), prefix: dbQueue.opts.prefix });
 	await events.waitUntilReady();
 	const addedIds: string[] = [];
 	events.on('added', ({ jobId, name }) => { if (name === 'deleteAccount') addedIds.push(jobId); });
@@ -237,7 +238,7 @@ test.each(['delete', 'keep'] as const)('기존 잘못된 RE2 식이 든 %s 규�
 	expect(result.body.errors).toEqual(expect.arrayContaining([expect.objectContaining({ ruleId: invalid.id, code: 'INVALID_CONDITION' })]));
 
 	const system = queue.get(QueueService).systemQueue;
-	const events = new QueueEvents(system.name, { connection: system.opts.connection, prefix: system.opts.prefix });
+	const events = new QueueEvents(system.name, { connection: queue.get(DI.redisForJobQueue), prefix: system.opts.prefix });
 	try {
 		await events.waitUntilReady();
 		const expectedJobId = `note-cleanup-${user.id}`;

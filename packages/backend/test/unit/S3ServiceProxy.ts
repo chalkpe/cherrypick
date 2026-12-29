@@ -10,12 +10,14 @@ import * as https from 'node:https';
 import { describe, test, expect, vi } from 'vitest';
 import type { HttpRequestService } from '@/core/HttpRequestService.js';
 import type { MiMeta } from '@/models/_.js';
-import { S3Service } from '@/core/S3Service.js';
+import { createClient } from '@/misc/s3.js';
 
-describe('S3Service의 프록시 설정', () => {
+describe('createClient의 프록시 설정', () => {
+	// 실제 에이전트를 돌려주는 대역으로 호출 인자(프록시 우회 여부)만 확인한다.
 	function createService() {
 		const getAgentByUrl = vi.fn((url: URL, _bypassProxy?: boolean, _isLocalAddressAllowed?: boolean) => url.protocol === 'http:' ? new http.Agent() : new https.Agent());
-		const service = new S3Service({ getAgentByUrl } as unknown as HttpRequestService);
+		const httpRequestService = { getAgentByUrl } as unknown as HttpRequestService;
+		const service = { getS3Client: (meta: MiMeta, isRemote: boolean) => createClient(meta, httpRequestService, isRemote) };
 		return { service, getAgentByUrl };
 	}
 

@@ -4147,6 +4147,7 @@ _imageEffector:
     hue: "색조"
     brightness: "명도"
     saturation: "채도"
+    whiteBalance: "화이트 밸런스"
     max: "최대 값"
     min: "최소 값"
     direction: "방향"

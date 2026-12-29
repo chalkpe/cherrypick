@@ -4,7 +4,8 @@
  */
 
 import { beforeAll, describe, expect, test } from 'vitest';
-import { parse } from 'node-html-parser';
+import { getElementById, textContent } from 'domutils';
+import { parseUntrustedHtml } from '@/misc/parse-untrusted-html.js';
 import type * as Misskey from 'cherrypick-js';
 import { MiEmoji } from '@/models/Emoji.js';
 import { MiNote } from '@/models/Note.js';
@@ -58,9 +59,9 @@ describe('Remote notes embedded in local notes', () => {
 		expect(visitor.status).toBe(200);
 		expect(embed.status).toBe(200);
 		expect(embed.headers.get('cache-control')).toBe('no-store');
-		const context = parse(await embed.text()).getElementById('cherrypick_clientCtx');
+		const context = getElementById('cherrypick_clientCtx', parseUntrustedHtml(await embed.text()));
 		expect(context).not.toBeNull();
-		const embedded = (JSON.parse(context!.rawText) as { note: Misskey.entities.Note }).note;
+		const embedded = (JSON.parse(textContent(context!)) as { note: Misskey.entities.Note }).note;
 		for (const visible of [visitor.body, embedded]) {
 			expect(visible.text).toBe(text);
 			expect(visible[field]).toBe(target.id);

@@ -4,7 +4,6 @@
  */
 
 import Fastify, { type FastifyInstance } from 'fastify';
-import fastifyRawBody from 'fastify-raw-body';
 import { Test } from '@nestjs/testing';
 import { describe, test, expect, beforeAll, beforeEach, afterEach, vi } from 'vitest';
 import { ActivityPubServerService } from '@/server/ActivityPubServerService.js';
@@ -165,7 +164,6 @@ describe('ActivityPub delivery targets and access control (routes)', () => {
 		}) as ActivityPubServerService;
 
 		fastify = Fastify();
-		await fastify.register(fastifyRawBody, { global: false, encoding: null, runFirst: true });
 		await fastify.register((instance, options, done) => service.createServer(instance, options, done));
 		await fastify.ready();
 	});
@@ -191,13 +189,13 @@ describe('ActivityPub delivery targets and access control (routes)', () => {
 		});
 	}
 
-	async function postInbox(actor: Actor, options: { path?: string; userAgent?: string } = {}) {
+	async function postInbox(actor: Actor, options: { path?: string; userAgent?: string; space?: number; payload?: string } = {}) {
 		const path = options.path ?? '/inbox';
 		const body = JSON.stringify({
 			id: `${actor.actorUri}/activities/1`,
 			type: 'Create',
 			actor: actor.actorUri,
-		});
+		}, null, options.space);
 		const signed = await ApRequestCreator.createSignedPost({
 			key: { keyId: actor.keyId, privateKeyPem: actor.keypair.privateKey },
 			url: `https://${LOCAL_HOST}${path}`,
@@ -209,7 +207,7 @@ describe('ActivityPub delivery targets and access control (routes)', () => {
 			method: 'POST',
 			url: path,
 			headers: { ...signed.request.headers, host: LOCAL_HOST, 'content-type': 'application/activity+json' },
-			payload: body,
+			payload: options.payload ?? body,
 		});
 	}
 
@@ -369,6 +367,22 @@ describe('ActivityPub delivery targets and access control (routes)', () => {
 
 			expect(res.statusCode).toBe(202);
 			expect(queueService.inbox).toHaveBeenCalledTimes(1);
+		});
+
+		test('verifies the Digest against the exact bytes received, including whitespace', async () => {
+			const res = await postInbox(allowedActor, { space: 4 });
+
+			expect(res.statusCode).toBe(202);
+			expect(queueService.inbox).toHaveBeenCalledTimes(1);
+		});
+
+		test('rejects an activity whose body differs from the signed Digest', async () => {
+			const res = await postInbox(allowedActor, {
+				payload: JSON.stringify({ id: `${allowedActor.actorUri}/activities/1`, type: 'Create', actor: allowedActor.actorUri, extra: true }),
+			});
+
+			expect(res.statusCode).toBe(401);
+			expect(queueService.inbox).not.toHaveBeenCalled();
 		});
 	});
 

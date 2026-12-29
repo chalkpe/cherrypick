@@ -7,7 +7,25 @@ import { describe, expect, test, vi } from 'vitest';
 import push from 'web-push';
 import { PushNotificationService } from '@/core/PushNotificationService.js';
 
-vi.mock('web-push', () => ({ default: { setVapidDetails: vi.fn(), sendNotification: vi.fn(async () => undefined) } }));
+// 배달은 web-push가 요청을 만들고 PushNotificationService가 https로 보내는 구조라서, 요청 생성과 전송을 각각 대신한다.
+vi.mock('web-push', () => ({
+	default: {
+		setVapidDetails: vi.fn(),
+		generateRequestDetails: vi.fn((subscription: { endpoint: string }, payload: string) => ({ endpoint: subscription.endpoint, method: 'POST', headers: {}, body: payload })),
+	},
+}));
+vi.mock('node:https', async importOriginal => {
+	const { EventEmitter } = await import('node:events');
+	const actual = await importOriginal<typeof import('node:https')>();
+	return {
+		...actual,
+		request: vi.fn((_url: unknown, _options: unknown, onResponse: (res: { statusCode: number; destroy: () => void }) => void) => {
+			const req = Object.assign(new EventEmitter(), { end: () => {} });
+			req.end = () => onResponse({ statusCode: 201, destroy: () => {} });
+			return req;
+		}),
+	};
+});
 
 function service(subscriptions: Record<string, unknown>[]) {
 	return Object.assign(Object.create(PushNotificationService.prototype), {
@@ -19,7 +37,7 @@ function service(subscriptions: Record<string, unknown>[]) {
 }
 
 function sentEndpoints() {
-	return vi.mocked(push.sendNotification).mock.calls.map(([subscription]) => subscription.endpoint);
+	return vi.mocked(push.generateRequestDetails).mock.calls.map(([subscription]) => subscription.endpoint);
 }
 
 describe('알림 종류별 기기 푸시 끄기', () => {
